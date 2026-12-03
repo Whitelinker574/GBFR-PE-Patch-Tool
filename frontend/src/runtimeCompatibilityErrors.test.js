@@ -23,6 +23,6 @@ test('stable compatibility codes do not depend on exact Chinese backend copy', (
 
 test('an unknown executable points to the official build and keeps offline editing available', () => {
   const error = '[GBFR_RUNTIME_UNKNOWN_EXE] 当前版本无法识别'
-  assert.match(translateRuntimeCompatibilityError(error, 'zh'), /Steam 原版.*离线存档/u)
+  assert.match(translateRuntimeCompatibilityError(error, 'zh'), /2\.0\.2–2\.0\.6 的 Steam 原版.*离线存档.*先用副本/u)
   assert.match(translateRuntimeCompatibilityError(error, 'en'), /original Steam.*Offline save/u)
 })

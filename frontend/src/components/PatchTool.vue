@@ -603,6 +603,7 @@ const compatibilityCopy = computed(() => language.value === 'zh' ? {
 })
 
 const compatibilityRows = computed(() => language.value === 'zh' ? [
+  { scope: '游戏 2.1.1 更新', status: '尚未验证', tone: 'flow', detail: '官方更新已发布。本工具仍以 2.0.6 为已验证基线；对尚未识别的 2.1.1 游戏程序不连接、不部署游戏文件。2.1.1 新召唤石与存档写入尚未核对。' },
   { scope: '游戏 2.0.6 静态数据', status: '已核对', tone: 'ok', detail: '重新解包 2,120 份 system/table：仅 item_junk_appear_rate 的五条鉴定等级改变；角色、因子、祝福、召唤石、武器和图标表保持不变' },
   { scope: '静态与离线流程', status: '数据已核对', tone: 'ok', detail: 'MSP 自然上限保持 9,999,999；配装、短码、二维码、分享图与 Logs 数据无需重建' },
   { scope: '游戏 2.0.6 实时功能', status: '已迁移 · 实验边界', tone: 'flow', detail: '共享连接入口识别 2.0.2–2.0.6；83 个目录站点和 36 条内置 DLL AOB 在本机 2.0.6 EXE 中逐项唯一核对' },
@@ -619,6 +620,7 @@ const compatibilityRows = computed(() => language.value === 'zh' ? [
   { scope: '当前维护增量', status: '2 / 2 已验证', tone: 'ok', detail: '称号搜索支持拼音；连续挑战使用唯一特征码、三字节补丁与写后回读' },
   { scope: '游戏原文件验证', status: '2.0.6 检查通过', tone: 'flow', detail: '已核对本机 2.0.6 的签名、地址与原指令；此次未执行任务内实机测试，镜头、音频和跨场景表现继续通过游玩反馈跟进' },
 ] : [
+  { scope: 'Game 2.1.1 update', status: 'Not verified', tone: 'flow', detail: 'The official update is live. This tool still uses 2.0.6 as its verified baseline and does not attach to or deploy files on an unrecognized 2.1.1 executable. New summons and editing 2.1.1 saves are not verified.' },
   { scope: 'Game 2.0.6 static data', status: 'Verified', tone: 'ok', detail: 'A fresh extraction of 2,120 system/table files found only five appraisal-level changes in item_junk_appear_rate. Character, sigil, wrightstone, summon, weapon, and icon tables are unchanged' },
   { scope: 'Static and offline flows', status: 'Data verified', tone: 'ok', detail: 'The natural MSP cap remains 9,999,999; loadouts, short codes, QR, share images, and Logs need no catalog rebuild' },
   { scope: 'Game 2.0.6 live features', status: 'Migrated · experimental boundary', tone: 'flow', detail: 'The shared attach boundary recognizes 2.0.2–2.0.6. All 83 catalog sites and 36 integrated-DLL AOBs were individually checked against the local 2.0.6 executable' },
@@ -1048,7 +1050,7 @@ function showStatus(message, type) {
           <div class="sidebar-mascot-say"><b>{{ currentMeta.speaker }}</b><p>{{ currentMeta.note }}</p></div>
         </div>
         <div class="sidebar-foot">
-          <div class="target-row"><span class="target-dot"></span><div><strong>{{ language === 'en' ? 'Current Compatibility' : '当前适配版本' }}</strong><small>{{ language === 'en' ? 'Relink 2.0.6 · live layouts and changed game tables are integrated' : 'Relink 2.0.6 · 实时布局与变更游戏表已集成' }}</small></div></div>
+          <div class="target-row"><span class="target-dot"></span><div><strong>{{ language === 'en' ? 'Current Compatibility' : '当前适配版本' }}</strong><small>{{ language === 'en' ? 'Relink 2.0.6 verified · 2.1.1 not yet verified' : 'Relink 2.0.6 已验证 · 2.1.1 待核对' }}</small></div></div>
           <a href="https://github.com/Whitelinker574/GBFR-PE-Patch-Tool" target="_blank" rel="noreferrer">项目仓库 ↗</a>
         </div>
       </aside>

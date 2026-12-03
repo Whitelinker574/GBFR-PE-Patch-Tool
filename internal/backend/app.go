@@ -1765,16 +1765,22 @@ func (a *App) CurrencyGetAllOwned(token string) ([]CurrencyInfo, error) {
 }
 
 func (a *App) currencyGetAllLocked() ([]CurrencyInfo, error) {
+	return readAvailableCurrencies(a.readCurrency)
+}
+
+func readAvailableCurrencies(read func(currencyDef) (CurrencyInfo, error)) ([]CurrencyInfo, error) {
 	result := make([]CurrencyInfo, 0, len(currencyDefs))
+	var failures []error
 	for _, def := range currencyDefs {
-		info, err := a.readCurrency(def)
+		info, err := read(def)
 		if err != nil {
-			if def.AOB {
-				continue
-			}
-			return nil, err
+			failures = append(failures, err)
+			continue
 		}
 		result = append(result, info)
+	}
+	if len(result) == 0 {
+		return nil, errors.Join(failures...)
 	}
 	return result, nil
 }

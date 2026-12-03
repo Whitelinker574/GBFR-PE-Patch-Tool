@@ -4,6 +4,13 @@ import test from 'node:test'
 
 const source = readFileSync(new URL('./components/PatchTool.vue', import.meta.url), 'utf8')
 
+test('2.1.1 is identified as a released game update but not a verified app baseline', () => {
+  assert.match(source, /游戏 2\.1\.1[\s\S]*?尚未验证[\s\S]*?不连接/)
+  assert.match(source, /Game 2\.1\.1[\s\S]*?Not verified[\s\S]*?does not attach/)
+  assert.match(source, /GAME 2\.0\.6/)
+  assert.doesNotMatch(source, /class="build-chip">GAME 2\.1\.1/)
+})
+
 test('version compatibility reports current pages and runtime evidence', () => {
   assert.match(source, /游戏 2\.0\.6 静态数据[\s\S]*?已核对[\s\S]*?仅 item_junk_appear_rate 的五条鉴定等级改变/)
   assert.match(source, /静态与离线流程[\s\S]*?数据已核对[\s\S]*?MSP 自然上限保持 9,999,999/)

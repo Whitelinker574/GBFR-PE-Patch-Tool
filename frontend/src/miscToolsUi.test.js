@@ -23,6 +23,13 @@ test('currency and potion editors keep their own numeric ranges and error copy',
   assert.doesNotMatch(potionHandler, /2147483647/)
 })
 
+test('missing CP is reported only after a successful partial read, without adding an editable zero row', () => {
+  assert.match(source, /const cpUnavailable = computed\(\(\) => currencyReadComplete\.value && currencies\.value\.length > 0 && !currencies\.value\.some\(item => item\.id === 'cp_extreme_void'\)\)/)
+  assert.match(source, /\.then\(\(items\) => \{[\s\S]*?if \(!isCurrent\(\)\) return[\s\S]*?applyCurrencyValues\(items\)[\s\S]*?currencyReadComplete\.value = true/)
+  assert.match(source, /v-if="cpUnavailable"[\s\S]*?Conflux CP is not available yet[\s\S]*?极沌空域 CP 暂不可用/)
+  assert.match(source, /v-for="item in currencies" :key="item.id"/)
+})
+
 test('game 2.0.6 uses the new natural MSP cap without turning it into a hard write limit', () => {
   assert.match(source, /item\?\.id === 'msp' \? 9999999 : 2147483647/)
   assert.match(source, /currencyNaturalMax\(item\)[\s\S]*?自然上限/)

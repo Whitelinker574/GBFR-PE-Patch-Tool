@@ -10,6 +10,7 @@ import { CharaAcquire, CharaRelease,
          TerminusDropGetStatusOwned, TerminusDropScanOwned, TerminusDropSetEnabledOwned,
          MonsterEnhanceSetPatchValueEnabledOwned } from '../../wailsjs/go/backend/App'
 import { nextRuntimeAcquireRequestID, queueRuntimeLeaseRelease, releaseRuntimeLease } from '../runtimeLeaseManager.js'
+import { language } from '../i18n'
 
 const emit = defineEmits(['status'])
 const RUNTIME_LEASE_SCOPE = 'misc-tools'
@@ -34,6 +35,8 @@ const terminusDropLoading = ref(false)
 const currencies = ref([])
 const currencyInputs = reactive({})
 const currencyLoading = ref(false)
+const currencyReadComplete = ref(false)
+const cpUnavailable = computed(() => currencyReadComplete.value && currencies.value.length > 0 && !currencies.value.some(item => item.id === 'cp_extreme_void'))
 const potions = ref([])
 const potionInputs = reactive({})
 const potionLoading = ref(false)
@@ -69,6 +72,8 @@ function clearConnectionState() {
   Object.assign(infiniteChallengeStatus, { rva: 0, enabled: false, owned: false, currentBytes: '' })
   Object.assign(terminusDropStatus, { found: false, address: 0, rva: 0, enabled: false, currentBytes: '' })
   currencies.value = []
+  currencyReadComplete.value = false
+  currencyLoading.value = false
   Object.keys(currencyInputs).forEach((key) => delete currencyInputs[key])
   potions.value = []
   Object.keys(potionInputs).forEach((key) => delete potionInputs[key])
@@ -299,15 +304,23 @@ function applyCurrencyValues(items) {
 }
 
 function loadCurrencyValues() {
-  if (!connected.value) return
+  const ownerToken = connectionOwnerToken
+  if (!connected.value || !ownerToken || currencyLoading.value) return
+  const isCurrent = () => !disposed && connected.value && connectionOwnerToken === ownerToken
   currencyLoading.value = true
+  currencyReadComplete.value = false
   CurrencyGetAllOwned(connectionOwnerToken)
-    .then(applyCurrencyValues)
+    .then((items) => {
+      if (!isCurrent()) return
+      applyCurrencyValues(items)
+      currencyReadComplete.value = true
+    })
     .catch((err) => {
+      if (!isCurrent()) return
       applyCurrencyValues([])
       emit('status', String(err), 'error')
     })
-    .finally(() => { currencyLoading.value = false })
+    .finally(() => { if (isCurrent()) currencyLoading.value = false })
 }
 
 function setCurrency(item) {
@@ -417,7 +430,7 @@ onBeforeUnmount(() => {
             <span class="memory-title">实时货币编辑</span>
             <span class="memory-hint">AOB 捕获玩家结构 · 写入后回读</span>
           </div>
-          <p class="feature-help">用途：实时修改金币、MSP、高级炼成点数、共鸣点数（RP）和极沌空域 CP。CP 只会在对应模式初始化后出现；其他资源首次没有读数时，请打开游戏主菜单或让资源发生一次变化。</p>
+          <p class="feature-help">{{ language === 'en' ? 'Edit rupies, MSP, Transmarvel points, RP, and Conflux CP. Only successfully read resources are editable. If a value is missing, open the in-game menu or let the resource change, then refresh.' : '可修改金币、MSP、高级炼成点数、共鸣点数（RP）和极沌空域 CP。只显示已读取、可编辑的资源；有项目缺失时，请在游戏内打开主菜单或让对应资源变化后刷新。' }}</p>
           <div class="currency-grid">
             <div v-for="item in currencies" :key="item.id" class="currency-row">
               <div class="currency-name">{{ item.name }}</div>
@@ -427,6 +440,7 @@ onBeforeUnmount(() => {
               <button class="btn-batch ui-btn is-primary is-sm" @click="setCurrency(item)" :disabled="currencyLoading">写入</button>
             </div>
           </div>
+          <div v-if="cpUnavailable" class="memory-info"><span>{{ language === 'en' ? 'Conflux CP is not available yet. Enter the relevant mode and refresh; other resource values can still be used.' : '极沌空域 CP 暂不可用。进入对应模式并刷新即可重新尝试读取；其他已读取资源不受影响。' }}</span></div>
           <div class="memory-row">
             <button class="btn-refresh ui-btn" @click="loadCurrencyValues" :disabled="currencyLoading">{{ currencyLoading ? '定位中…' : '重新定位 / 刷新' }}</button>
           </div>
