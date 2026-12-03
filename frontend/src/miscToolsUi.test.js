@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 const source = readFileSync(new URL('./components/MiscTools.vue', import.meta.url), 'utf8')
 const progression = readFileSync(new URL('./components/ProgressionEditor.vue', import.meta.url), 'utf8')
@@ -26,8 +27,55 @@ test('currency and potion editors keep their own numeric ranges and error copy',
 test('missing CP is reported only after a successful partial read, without adding an editable zero row', () => {
   assert.match(source, /const cpUnavailable = computed\(\(\) => currencyReadComplete\.value && currencies\.value\.length > 0 && !currencies\.value\.some\(item => item\.id === 'cp_extreme_void'\)\)/)
   assert.match(source, /\.then\(\(items\) => \{[\s\S]*?if \(!isCurrent\(\)\) return[\s\S]*?applyCurrencyValues\(items\)[\s\S]*?currencyReadComplete\.value = true/)
-  assert.match(source, /v-if="cpUnavailable"[\s\S]*?Conflux CP is not available yet[\s\S]*?极沌空域 CP 暂不可用/)
+  assert.match(source, /v-if="cpUnavailable"[\s\S]*?CP \(Extreme Void\) is not available yet[\s\S]*?CP（极沌空域）暂不可用/)
   assert.match(source, /v-for="item in currencies" :key="item.id"/)
+})
+
+test('an old owner cannot update currency rows, errors or pending state after reconnect', () => {
+  assert.match(source, /function isCurrentCurrencyOwner\(ownerToken\)[\s\S]*?connectionOwnerToken === ownerToken/)
+  for (const name of ['loadCurrencyValues', 'setCurrency']) {
+    const handler = source.match(new RegExp(`function ${name}\\([^)]*\\) \\{([\\s\\S]*?)\\n\\}`))?.[1] || ''
+    assert.match(handler, /const ownerToken = connectionOwnerToken/)
+    assert.match(handler, /isCurrentCurrencyOwner\(ownerToken\)/)
+    assert.match(handler, /\.then\([\s\S]*?if \(!isCurrent\(\)\) return/)
+    assert.match(handler, /\.catch\([\s\S]*?if \((?:!)?isCurrent\(\)\)/)
+    assert.match(handler, /\.finally\(\(\) => \{ if \(isCurrent\(\)\) currencyLoading\.value = false \}\)/)
+  }
+})
+
+test('a completed old currency write cannot clear a new connection’s pending refresh', async () => {
+  let finishOldWrite
+  let finishNewRead
+  const events = []
+  const sandbox = {
+    disposed: false, connected: { value: true }, connectionOwnerToken: 'old',
+    currencies: { value: [{ id: 'rupies', value: 5 }] }, currencyInputs: { rupies: '10' },
+    currencyLoading: { value: false }, currencyReadComplete: { value: true },
+    emit: (...args) => events.push(args),
+    CurrencySetOneOwned: () => new Promise(resolve => { finishOldWrite = resolve }),
+    CurrencyGetAllOwned: () => new Promise(resolve => { finishNewRead = resolve }),
+  }
+  const functions = ['applyCurrencyValues', 'isCurrentCurrencyOwner', 'loadCurrencyValues', 'setCurrency']
+    .map(name => source.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))?.[0] || '')
+    .join('\n')
+  const handlers = runInNewContext(`${functions}\n;({ setCurrency, loadCurrencyValues })`, sandbox)
+  handlers.setCurrency(sandbox.currencies.value[0])
+  sandbox.connectionOwnerToken = 'new'
+  sandbox.currencyLoading.value = false
+  sandbox.currencies.value = []
+  handlers.loadCurrencyValues()
+
+  finishOldWrite({ id: 'rupies', value: 10 })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sandbox.currencyLoading.value, true)
+  assert.equal(events.length, 0)
+  assert.equal(sandbox.currencies.value.length, 0)
+
+  finishNewRead([{ id: 'rupies', value: 0 }])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sandbox.currencyLoading.value, false)
+  assert.equal(sandbox.currencyReadComplete.value, true)
+  assert.equal(sandbox.currencyInputs.rupies, '0')
 })
 
 test('game 2.0.6 uses the new natural MSP cap without turning it into a hard write limit', () => {

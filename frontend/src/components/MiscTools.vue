@@ -303,10 +303,14 @@ function applyCurrencyValues(items) {
   })
 }
 
+function isCurrentCurrencyOwner(ownerToken) {
+  return Boolean(ownerToken) && !disposed && connected.value && connectionOwnerToken === ownerToken
+}
+
 function loadCurrencyValues() {
   const ownerToken = connectionOwnerToken
-  if (!connected.value || !ownerToken || currencyLoading.value) return
-  const isCurrent = () => !disposed && connected.value && connectionOwnerToken === ownerToken
+  const isCurrent = () => isCurrentCurrencyOwner(ownerToken)
+  if (!isCurrent() || currencyLoading.value) return
   currencyLoading.value = true
   currencyReadComplete.value = false
   CurrencyGetAllOwned(connectionOwnerToken)
@@ -324,20 +328,24 @@ function loadCurrencyValues() {
 }
 
 function setCurrency(item) {
-  if (!connected.value) { emit('status', '请先连接游戏进程', 'error'); return }
+  const ownerToken = connectionOwnerToken
+  const isCurrent = () => isCurrentCurrencyOwner(ownerToken)
+  if (!isCurrent()) { emit('status', '请先连接游戏进程', 'error'); return }
+  if (currencyLoading.value) return
   if (String(currencyInputs[item.id] ?? '').trim() === '') { emit('status', '数值不能为空', 'error'); return }
   const value = Number(currencyInputs[item.id])
   if (!Number.isInteger(value) || value < 0 || value > 2147483647) { emit('status', '请输入 0 到 2147483647 之间的整数', 'error'); return }
   currencyLoading.value = true
   CurrencySetOneOwned(connectionOwnerToken, item.id, value)
     .then((updated) => {
+      if (!isCurrent()) return
       const index = currencies.value.findIndex((entry) => entry.id === updated.id)
       if (index >= 0) currencies.value.splice(index, 1, updated)
       currencyInputs[updated.id] = String(updated.value)
       emit('status', `${updated.name}写入成功`, 'success')
     })
-    .catch((err) => emit('status', String(err), 'error'))
-    .finally(() => { currencyLoading.value = false })
+    .catch((err) => { if (isCurrent()) emit('status', String(err), 'error') })
+    .finally(() => { if (isCurrent()) currencyLoading.value = false })
 }
 
 function formatOffsets(offsets) {
@@ -440,7 +448,7 @@ onBeforeUnmount(() => {
               <button class="btn-batch ui-btn is-primary is-sm" @click="setCurrency(item)" :disabled="currencyLoading">写入</button>
             </div>
           </div>
-          <div v-if="cpUnavailable" class="memory-info"><span>{{ language === 'en' ? 'Conflux CP is not available yet. Enter the relevant mode and refresh; other resource values can still be used.' : '极沌空域 CP 暂不可用。进入对应模式并刷新即可重新尝试读取；其他已读取资源不受影响。' }}</span></div>
+          <div v-if="cpUnavailable" class="memory-info"><span>{{ language === 'en' ? 'CP (Extreme Void) is not available yet. Enter the mode and refresh; other resource values can still be used.' : 'CP（极沌空域）暂不可用。进入对应模式后刷新；其他已读取资源不受影响。' }}</span></div>
           <div class="memory-row">
             <button class="btn-refresh ui-btn" @click="loadCurrencyValues" :disabled="currencyLoading">{{ currencyLoading ? '定位中…' : '重新定位 / 刷新' }}</button>
           </div>

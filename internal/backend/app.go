@@ -1717,6 +1717,10 @@ func (a *App) cpAddress() (uintptr, error) {
 	return object + 0x24, nil
 }
 
+// Only a value read after address validation can be treated as a missing
+// individual field. Address/capture failures must keep their fail-closed path.
+var errCurrencyValueUnavailable = errors.New("currency value unavailable")
+
 func (a *App) readCurrency(def currencyDef) (CurrencyInfo, error) {
 	addr, err := a.currencyAddress(def)
 	if err != nil {
@@ -1724,7 +1728,7 @@ func (a *App) readCurrency(def currencyDef) (CurrencyInfo, error) {
 	}
 	var value int32
 	if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&value), unsafe.Sizeof(value)); err != nil {
-		return CurrencyInfo{}, fmt.Errorf("读取%s失败: %w", def.Name, err)
+		return CurrencyInfo{}, fmt.Errorf("读取%s失败: %w", def.Name, errors.Join(err, errCurrencyValueUnavailable))
 	}
 	rva := uint64(0)
 	if a.currencyHookAddr >= a.moduleBase {
@@ -1733,8 +1737,8 @@ func (a *App) readCurrency(def currencyDef) (CurrencyInfo, error) {
 	return CurrencyInfo{ID: def.ID, Name: def.Name, RVA: rva, Offset: uint64(def.Offset), Address: uint64(addr), Value: value}, nil
 }
 
-// CurrencyGetAll reads all supported currency values from the DLC 2.0.2
-// resource structure captured through a validated AOB hook.
+// CurrencyGetAll returns the currency values that were successfully read.
+// Unavailable resources are omitted; if none can be read, it returns an error.
 func (a *App) CurrencyGetAll() ([]CurrencyInfo, error) {
 	liveMemoryWriteMu.Lock()
 	defer liveMemoryWriteMu.Unlock()
@@ -1751,6 +1755,7 @@ func (a *App) CurrencyGetAll() ([]CurrencyInfo, error) {
 // CurrencyGetAllOwned pins the current character-page lease before installing
 // or reading the currency capture hook. A stale page cannot reopen the process
 // or leave a hook behind after a newer runtime page has taken ownership.
+// It uses the same partial-read contract as CurrencyGetAll.
 func (a *App) CurrencyGetAllOwned(token string) ([]CurrencyInfo, error) {
 	liveMemoryWriteMu.Lock()
 	defer liveMemoryWriteMu.Unlock()
@@ -1774,6 +1779,9 @@ func readAvailableCurrencies(read func(currencyDef) (CurrencyInfo, error)) ([]Cu
 	for _, def := range currencyDefs {
 		info, err := read(def)
 		if err != nil {
+			if !def.AOB && !errors.Is(err, errCurrencyValueUnavailable) {
+				return nil, err
+			}
 			failures = append(failures, err)
 			continue
 		}

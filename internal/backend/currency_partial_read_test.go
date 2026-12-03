@@ -7,7 +7,7 @@ import (
 )
 
 func TestCurrencyReadKeepsVerifiedRowsWhenOtherResourcesAreUnavailable(t *testing.T) {
-	unavailable := errors.New("resource not initialized")
+	unavailable := errCurrencyValueUnavailable
 	got, err := readAvailableCurrencies(func(def currencyDef) (CurrencyInfo, error) {
 		if def.ID == "rupies" || def.ID == "msp" {
 			return CurrencyInfo{ID: def.ID, Value: 0}, nil
@@ -36,5 +36,18 @@ func TestCurrencyReadWithoutAnyVerifiedRowsReturnsError(t *testing.T) {
 	})
 	if len(got) != 0 || !errors.Is(err, unavailable) {
 		t.Fatalf("empty read must remain an error, got %v / %v", got, err)
+	}
+}
+
+func TestCurrencyReadDoesNotMaskSharedSetupFailureWithPartialSuccess(t *testing.T) {
+	setupFailure := errors.New("shared currency setup could not be verified")
+	got, err := readAvailableCurrencies(func(def currencyDef) (CurrencyInfo, error) {
+		if def.ID == "msp" {
+			return CurrencyInfo{}, setupFailure
+		}
+		return CurrencyInfo{ID: def.ID, Value: 1}, nil
+	})
+	if len(got) != 0 || !errors.Is(err, setupFailure) {
+		t.Fatalf("setup failure was masked by readable values: %v / %v", got, err)
 	}
 }
