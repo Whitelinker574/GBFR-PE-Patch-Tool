@@ -12,6 +12,7 @@ import { compatibleLoadoutShareCode, isOfflineLoadoutShareCode } from '../loadou
 import { createOperationGate } from '../runtimeOperationGate.js'
 import { loadoutShareSessionKey, rememberPublishedLoadoutShare } from '../loadoutShareSession.js'
 import { optimizerEquipmentDraft } from '../loadoutOptimizerApply.js'
+import { language } from '../i18n'
 import skillIconFiles from '../loadoutSkillIcons.json'
 import CatalogSelect from './CatalogSelect.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -402,11 +403,12 @@ function buildWeaponInlineEdits() {
 function buildSummonInlineEdits() {
   if (op.value !== 'write' || !summonInlineEnabled.value || !summonSelectionValid.value) return []
   if (optimizerSummonEdits.value.length) {
-    const selected = new Set(selectedSummons.value.map(item => Number(item?.slotId || 0)).filter(Boolean))
+    const selected = new Set(selectedSummons.value.filter(item => !item?.previewOnly).map(item => Number(item?.slotId || 0)).filter(Boolean))
     const staged = optimizerSummonEdits.value.filter(item => selected.has(Number(item.slotId || 0)))
     if (staged.length === optimizerSummonEdits.value.length) return staged
   }
   return selectedSummons.value.flatMap((summon) => {
+    if (summon?.previewOnly) return []
     const draft = summonDrafts.value[summon?.slotId]
     if (!summonDraftChanged(summon, draft)) return []
     return [{
@@ -436,7 +438,7 @@ watch(() => [selectedWeaponContext.value?.unitId || 0, JSON.stringify(selectedWe
 watch(() => selectedSummons.value.map(summonSnapshotKey).join('|'), () => {
   const next = {}
   for (const summon of selectedSummons.value) {
-    if (summon) next[summon.slotId] = makeSummonDraft(summon)
+    if (summon && !summon.previewOnly) next[summon.slotId] = makeSummonDraft(summon)
   }
   for (const edit of optimizerSummonEdits.value) {
     if (!next[edit.slotId]) continue
@@ -536,9 +538,18 @@ async function toggleRuntimePanelLive() {
   await readRuntimePanel(false)
   scheduleRuntimePanelLive()
 }
+function summonSubLabel(summon) {
+  if (!summon.subParamName) return '无副参数'
+  if (!summon.subParamUnit) {
+    return language.value === 'en'
+      ? `${summon.subParamName} · raw tier ${summon.subParamLevel} (effect unverified)`
+      : `${summon.subParamName} · 原始档位 ${summon.subParamLevel}（效果未核对）`
+  }
+  return `${summon.subParamName} ${formatSignedValue(summon.subParamValue, summon.subParamUnit)}`
+}
 function summonOptionLabel(summon) {
   const main = summon.mainTraitName ? `${summon.mainTraitName} Lv${summon.mainTraitLevel}` : '无主词条'
-  const sub = summon.subParamName ? `${summon.subParamName} ${formatSignedValue(summon.subParamValue, summon.subParamUnit)}` : '无副参数'
+  const sub = summonSubLabel(summon)
   return `${summon.name} · ${main} · ${sub}`
 }
 const fullConstructCatalog = computed(() => buildConstructCatalog(constructCatalog.value, ctx.value?.sigils || []))
@@ -1922,7 +1933,7 @@ async function apply() {
               <span v-if="selectedSummons[index - 1]" class="summon-source-lines">
                 <b>{{ selectedSummons[index - 1].name }}</b>
                 <small><i>主</i>{{ selectedSummons[index - 1].mainTraitName }} Lv{{ selectedSummons[index - 1].mainTraitLevel }}</small>
-                <small><i>副</i>{{ selectedSummons[index - 1].subParamName }} {{ formatSignedValue(selectedSummons[index - 1].subParamValue, selectedSummons[index - 1].subParamUnit) }}</small>
+                <small><i>副</i>{{ summonSubLabel(selectedSummons[index - 1]) }}</small>
               </span>
               <div v-if="summonInlineEnabled && selectedSummons[index - 1] && summonDrafts[selectedSummons[index - 1].slotId]" class="summon-inline-grid">
                 <label class="summon-inline-wide"><span>主加护</span>

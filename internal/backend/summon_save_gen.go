@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -14,6 +15,17 @@ import (
 type SummonSaveInfo struct {
 	Path      string              `json:"path"`
 	Inventory SummonSaveInventory `json:"inventory"`
+}
+
+type SummonPreviewLabel struct {
+	Hash         uint32 `json:"hash"`
+	Name         string `json:"name"`
+	IconTypeHash uint32 `json:"iconTypeHash,omitempty"`
+}
+
+type SummonSavePreviewLabels struct {
+	Types     []SummonPreviewLabel `json:"types"`
+	SubParams []SummonPreviewLabel `json:"subParams"`
 }
 
 type SummonSaveWriteRequest struct {
@@ -45,6 +57,22 @@ func (sg *SummonSaveGen) startup(ctx context.Context) {
 
 func (sg *SummonSaveGen) GetOptions() (SummonOptions, error) {
 	return (&App{}).SummonGetOptions()
+}
+
+func (sg *SummonSaveGen) GetPreviewLabels() SummonSavePreviewLabels {
+	var result SummonSavePreviewLabels
+	for _, label := range naturalDropNewSummons211 {
+		result.Types = append(result.Types, SummonPreviewLabel{
+			Hash: label.Hash, Name: summon211LocalizedLabel(label.NameZh, label.NameEn), IconTypeHash: label.IconType,
+		})
+	}
+	for hash, names := range naturalDropNewSummonBonuses211 {
+		result.SubParams = append(result.SubParams, SummonPreviewLabel{
+			Hash: hash, Name: summon211LocalizedLabel(names[0], names[1]),
+		})
+	}
+	sort.Slice(result.SubParams, func(i, j int) bool { return result.SubParams[i].Hash < result.SubParams[j].Hash })
+	return result
 }
 
 func (sg *SummonSaveGen) LoadSaveFile(path string) (*SummonSaveInfo, error) {

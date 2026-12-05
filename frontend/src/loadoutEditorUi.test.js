@@ -7,6 +7,14 @@ const viewer = readFileSync(new URL('./components/LoadoutViewer.vue', import.met
 const importDialog = readFileSync(new URL('./components/LoadoutImportDialog.vue', import.meta.url), 'utf8')
 const patchTool = readFileSync(new URL('./components/PatchTool.vue', import.meta.url), 'utf8')
 
+test('a named 2.1.1 summon remains usable as a reference without fake or writable bonus values', () => {
+  assert.match(source, /if \(!summon\.subParamUnit\)[\s\S]*?effect unverified/)
+  assert.match(source, /if \(summon\?\.previewOnly\) return \[\]/)
+  assert.match(source, /if \(summon && !summon\.previewOnly\) next\[summon\.slotId\]/)
+  assert.match(importDialog, /summonMissing\.value\.length > 0/)
+  assert.match(importDialog, /:disabled="!has\.summons \|\| summonBlocked"/)
+})
+
 test('pending imported summons use distinct UI sentinels and zero only at the backend boundary', () => {
   assert.match(source, /function pendingSummonSlotValue\(index\)/)
   assert.match(source, /function backendSummonSlotIDs\(\)/)

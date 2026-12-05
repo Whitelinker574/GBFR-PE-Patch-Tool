@@ -214,6 +214,9 @@ func (s *SaveData) CreateSummonRecord(draft SummonTraitState) (SummonSaveRecord,
 // diagnostics. Normal writes keep those rules advisory while container shape,
 // capacity, checksum and readback requirements remain mandatory.
 func (s *SaveData) CreateSummonRecordWithPolicy(draft SummonTraitState, enforceNaturalRules bool) (SummonSaveRecord, error) {
+	if summon211SavePreviewOnly(draft.TypeHash, draft.SubParamHash) {
+		return SummonSaveRecord{}, fmt.Errorf("2.1.1 新召唤石或装备加成目前仅能预览，不能新建存档记录")
+	}
 	inventory, err := s.InspectSummonInventory()
 	if err != nil {
 		return SummonSaveRecord{}, err
@@ -289,6 +292,10 @@ func (s *SaveData) UpdateSummonRecordWithPolicy(expected SummonSaveRecord, draft
 	}
 	if current != expected {
 		return SummonSaveRecord{}, fmt.Errorf("召唤石记录已变化，请重新加载存档")
+	}
+	if summon211SavePreviewOnly(current.State.TypeHash, current.State.SubParamHash) ||
+		summon211SavePreviewOnly(draft.TypeHash, draft.SubParamHash) {
+		return SummonSaveRecord{}, fmt.Errorf("2.1.1 新召唤石或装备加成目前仅能预览，原存档记录保持不变")
 	}
 	if draft.TypeHash != current.State.TypeHash {
 		return s.replaceSummonRecordType(current, draft, enforceNaturalRules)

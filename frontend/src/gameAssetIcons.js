@@ -39,7 +39,9 @@ export function weaponAssetIcon(weapon = {}) {
 }
 
 export function summonAssetIcon(summon = {}) {
-  return gameAssetPath('summons', mappedFile('summons', 'byHash', summon.typeHash ?? summon.hash))
+  const file = mappedFile('summons', 'byHash', summon.typeHash ?? summon.hash)
+    || mappedFile('summons', 'byHash', summon.iconTypeHash)
+  return gameAssetPath('summons', file)
 }
 
 export function itemAssetIcon(item = {}) {

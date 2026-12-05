@@ -9,11 +9,13 @@ import (
 // Names are joined through the shipped summon_param/text_sum and
 // summon_base_param/text_limit_bonus tables. This catalog is deliberately
 // limited to offline table generation, not live or save-level encodings.
-var naturalDropNewSummons211 = []struct {
+type summonType211Label struct {
 	Hash, IconType uint32
 	NameZh, NameEn string
 	KindZh, KindEn string
-}{
+}
+
+var naturalDropNewSummons211 = []summonType211Label{
 	{0x28685874, 0x81ECEC7F, "罗兰", "Rolan", "特殊", "Special"},
 	{0xD62E130B, 0x1AB77FDF, "猫", "Cat", "支援", "Aid"},
 	{0x6AA2D611, 0x48732D1F, "神谕转轮Ⅲ", "Wheel of Fate III", "支援", "Aid"},
@@ -41,6 +43,30 @@ var naturalDropNewSummonBonuses211 = map[uint32][2]string{
 	0x9EEADC57: {"奥义伤害上限", "Skybound Art Damage Cap Up"},
 	0x2C0785CC: {"HP", "Health Up"},
 	0x61D16DE9: {"HP回复上限", "Healing Cap Up"},
+}
+
+func summon211TypeLabel(hash uint32) (summonType211Label, bool) {
+	for _, label := range naturalDropNewSummons211 {
+		if label.Hash == hash {
+			return label, true
+		}
+	}
+	return summonType211Label{}, false
+}
+
+// Knowing the localized label and offline drop pool is not proof of a
+// live/save record encoding or an effective stat curve.
+func summon211SavePreviewOnly(typeHash, subParamHash uint32) bool {
+	_, newType := summon211TypeLabel(typeHash)
+	_, newBonus := naturalDropNewSummonBonuses211[subParamHash]
+	return newType || newBonus
+}
+
+func summon211LocalizedLabel(zh, en string) string {
+	if useChinese() {
+		return zh
+	}
+	return en
 }
 
 func naturalDropNamedHashes(names map[uint32][2]string) []string {

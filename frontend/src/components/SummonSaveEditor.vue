@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { FindSaveFiles, GetLastSavePath, SetLastSavePath } from '../../wailsjs/go/backend/App'
-import { Apply, GetOptions, LoadSaveFile, SelectInputSave } from '../../wailsjs/go/backend/SummonSaveGen'
+import { Apply, GetOptions, GetPreviewLabels, LoadSaveFile, SelectInputSave } from '../../wailsjs/go/backend/SummonSaveGen'
 import { summonAssetIcon, traitAssetIcon } from '../gameAssetIcons'
+import { language } from '../i18n'
 import ConfirmDialog from './ConfirmDialog.vue'
 import SaveSourcePicker from './SaveSourcePicker.vue'
 
@@ -13,17 +14,20 @@ const writing = ref(false)
 const inputPath = ref('')
 const saveSlots = ref([])
 const info = reactive({ path: '', inventory: { unlocked: false, capacity: 0, occupied: 0, maxSlotId: 0, records: [] } })
-const options = reactive({ types: [], traits: [], subParams: [] })
+const options = reactive({ types: [], traits: [], subParams: [], previewTypes: [], previewSubParams: [] })
 const mode = ref('update')
 const filter = ref('')
 const selectedUnitID = ref(-1)
 const form = reactive({ typeHash: 0, mainTraitHash: 0, subParamHash: 0, mainTraitLevel: 1, subParamLevel: 0, rank: 2 })
 
 function hex(value) { return `0x${(Number(value || 0) >>> 0).toString(16).toUpperCase().padStart(8, '0')}` }
-function typeName(hash) { return options.types.find(item => (item.hash >>> 0) === (hash >>> 0))?.name || hex(hash) }
+const tx = (zh, en) => language.value === 'en' ? en : zh
+function previewType(hash) { return options.previewTypes.find(item => (item.hash >>> 0) === (hash >>> 0)) }
+function previewSubParam(hash) { return options.previewSubParams.find(item => (item.hash >>> 0) === (hash >>> 0)) }
+function typeName(hash) { return options.types.find(item => (item.hash >>> 0) === (hash >>> 0))?.name || previewType(hash)?.name || hex(hash) }
 function traitName(hash) { return options.traits.find(item => (item.hash >>> 0) === (hash >>> 0))?.name || hex(hash) }
-function subName(hash) { return options.subParams.find(item => (item.hash >>> 0) === (hash >>> 0))?.name || hex(hash) }
-function typeIcon(hash) { return summonAssetIcon({ typeHash: hash }) }
+function subName(hash) { return options.subParams.find(item => (item.hash >>> 0) === (hash >>> 0))?.name || previewSubParam(hash)?.name || hex(hash) }
+function typeIcon(hash) { return summonAssetIcon({ typeHash: hash, iconTypeHash: previewType(hash)?.iconTypeHash }) }
 function mainIcon(hash) { return traitAssetIcon({ hash, name: traitName(hash) }) }
 function optionLabel(item) { return `${item.name} · ${hex(item.hash)}` }
 
@@ -43,6 +47,8 @@ const currentFieldsUnchanged = computed(() => !!selected.value &&
 
 const records = computed(() => Array.isArray(info.inventory?.records) ? info.inventory.records : [])
 const selected = computed(() => records.value.find(item => Number(item.unitId) === Number(selectedUnitID.value)) || null)
+const previewOnly = computed(() => mode.value === 'update' && !!selected.value &&
+  Boolean(previewType(selected.value.state.typeHash) || previewSubParam(selected.value.state.subParamHash)))
 const filteredRecords = computed(() => {
   const query = filter.value.trim().toLowerCase()
   if (!query) return records.value
@@ -51,6 +57,7 @@ const filteredRecords = computed(() => {
 const subOption = computed(() => options.subParams.find(item => (item.hash >>> 0) === (form.subParamHash >>> 0)))
 const validation = computed(() => {
   if (mode.value === 'update' && !selected.value) return '请选择一颗已有召唤石。'
+  if (previewOnly.value) return tx('2.1.1 新记录仅用于预览，原记录不会变更。', 'New 2.1.1 records can be viewed only; the original record is unchanged.')
   if (!options.types.some(item => (item.hash >>> 0) === (form.typeHash >>> 0))) return '召唤石种类不在已审计目录。'
   if (!options.traits.some(item => (item.hash >>> 0) === (form.mainTraitHash >>> 0))) return '主加护不在已审计目录。'
   if (!options.subParams.some(item => (item.hash >>> 0) === (form.subParamHash >>> 0))) return '副词条不在已审计目录。'
@@ -159,8 +166,8 @@ async function write() {
 onMounted(async () => {
   loading.value = true
   try {
-    const [catalog, slots, lastPath] = await Promise.all([GetOptions(), FindSaveFiles(), GetLastSavePath()])
-    Object.assign(options, catalog || {})
+    const [catalog, preview, slots, lastPath] = await Promise.all([GetOptions(), GetPreviewLabels(), FindSaveFiles(), GetLastSavePath()])
+    Object.assign(options, catalog || {}, { previewTypes: preview?.types || [], previewSubParams: preview?.subParams || [] })
     saveSlots.value = Array.isArray(slots) ? slots : []
     syncForm(null)
     if (lastPath) await load(lastPath)
@@ -195,7 +202,16 @@ onMounted(async () => {
         </div>
       </aside>
 
-      <section class="ui-card ui-panel editor">
+      <section v-if="previewOnly" class="ui-card ui-panel editor">
+        <div class="ui-split"><h3 class="ui-section-title">{{ typeName(selected.state.typeHash) }} · #{{ selected.slotId }}</h3><span class="ui-tag is-warning">{{ tx('仅预览', 'Preview only') }}</span></div>
+        <p class="ui-section-copy">{{ tx('名称已由 2.1.1 原表核对。以下是存档原值，不换算效果，也不改写记录。', 'Names are verified against the 2.1.1 tables. These are the raw save values; effects are not calculated and the record is not rewritten.') }}</p>
+        <div class="ui-form-grid">
+          <div class="ui-field"><span class="ui-field-label">{{ tx('主加护', 'Main trait') }}</span><span>{{ traitName(selected.state.mainTraitHash) }} · Lv{{ selected.state.mainTraitLevel }}</span></div>
+          <div class="ui-field"><span class="ui-field-label">{{ tx('装备加成与原始档位', 'Equipment bonus and raw tier') }}</span><span>{{ subName(selected.state.subParamHash) }} · {{ selected.state.subParamLevel }}</span></div>
+          <div class="ui-field"><span class="ui-field-label">{{ tx('种类哈希', 'Type hash') }}</span><code>{{ hex(selected.state.typeHash) }}</code></div>
+        </div>
+      </section>
+      <section v-else class="ui-card ui-panel editor">
         <div class="ui-split"><div><small>{{ mode === 'create' ? 'CREATE' : `UNIT ${selected?.unitId}` }}</small><h3 class="ui-section-title">{{ mode === 'create' ? '新增一颗召唤石' : `修改 SlotID ${selected?.slotId || '—'}` }}</h3></div><span class="ui-tag is-success">{{ fixedRule ? '固定词条与等级已校验' : '天然词池与等级已校验' }}</span></div>
         <div class="ui-form-grid">
           <label class="ui-field wide"><span class="ui-field-label">召唤石种类</span><select v-model.number="form.typeHash" class="ui-select" @change="onTypeChanged"><option v-for="item in options.types" :key="item.hash" :value="item.hash">{{ optionLabel(item) }} · {{ item.tier }} · 消耗{{ item.equipCost }} · {{ item.mode }}</option></select><small v-if="mode === 'update' && selected && (form.typeHash >>> 0) !== (selected.state.typeHash >>> 0)">换种类时会生成新的物品 SlotID，已装备的四槽引用会一并迁移。</small></label>

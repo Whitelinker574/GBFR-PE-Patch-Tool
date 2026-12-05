@@ -563,7 +563,7 @@ func (a *App) LoadoutOptimizerInventorySnapshot(path, charaHex string, loadoutUn
 		option := LoadoutOptimizerEquipmentOption{
 			ID: fmt.Sprintf("summon:%d", summon.SlotID), Label: summon.Name,
 			BaseStatDeltas: panelDelta, ApplyPayload: map[string]any{
-				"slotId": summon.SlotID, "editableMainTrait": true,
+				"slotId": summon.SlotID, "editableMainTrait": !summon.PreviewOnly,
 				"expectUnitId": summon.UnitID, "expectTypeHash": summon.TypeHash,
 				"expectMainTraitHash": summon.MainTraitHash, "expectMainTraitLevel": summon.MainTraitLevel,
 				"expectSubParamHash": summon.SubParamHash, "expectSubParamLevel": summon.SubParamLevel,
@@ -573,6 +573,9 @@ func (a *App) LoadoutOptimizerInventorySnapshot(path, charaHex string, loadoutUn
 		}
 		if !subParamResolved {
 			option.UnresolvedAtoms = append(option.UnresolvedAtoms, "summon-sub-param:"+summon.SubParamHash)
+		}
+		if summon.PreviewOnly {
+			option.UnresolvedAtoms = append(option.UnresolvedAtoms, "summon-211-save-encoding-unverified")
 		}
 		if hash, parseErr := ParseHashHex(summon.MainTraitHash); parseErr == nil && summon.MainTraitLevel > 0 {
 			traitID := resolveTraitValueID(hash, traitIDs)

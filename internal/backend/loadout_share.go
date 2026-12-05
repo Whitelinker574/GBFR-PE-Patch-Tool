@@ -909,6 +909,14 @@ func resolveLoadoutShare(path, expectCharaHash string, share *LoadoutShare) (*Lo
 				if typeErr != nil || mainErr != nil || subErr != nil || want.MainTraitLevel < 0 || want.SubParamLevel < 0 || want.Rank < 0 {
 					return nil, fmt.Errorf("召唤石第 %d 槽的分享字段无效", index+1)
 				}
+				if summon211SavePreviewOnly(typeHash, subHash) {
+					message := summon211LocalizedLabel(
+						"召唤石第 %d 槽：%s 需要背包中已有相同的 2.1.1 记录，当前不能自动生成",
+						"Summon slot %d: %s requires an identical 2.1.1 instance in inventory; it cannot be created automatically.",
+					)
+					draft.addMissing("summons", fmt.Sprintf(message, index+1, label))
+					continue
+				}
 				draft.ApplyPayload.ConstructedSummons = append(draft.ApplyPayload.ConstructedSummons, LoadoutConstructedSummon{
 					Index: index, Name: label, State: SummonTraitState{TypeHash: typeHash, MainTraitHash: mainHash, SubParamHash: subHash,
 						MainTraitLevel: uint32(want.MainTraitLevel), SubParamLevel: uint32(want.SubParamLevel), Rank: uint32(want.Rank)},

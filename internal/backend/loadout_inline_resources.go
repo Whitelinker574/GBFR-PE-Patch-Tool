@@ -343,6 +343,9 @@ func prepareLoadoutSummonEdits(save *SaveData, edits []LoadoutSummonInlineEdit, 
 			TypeHash: existing.TypeHash, MainTraitHash: mainHash, SubParamHash: subHash,
 			MainTraitLevel: mainLevel, SubParamLevel: subLevel, Rank: rank,
 		}
+		if summon211SavePreviewOnly(existing.TypeHash, existing.SubParamHash) || summon211SavePreviewOnly(draft.TypeHash, draft.SubParamHash) {
+			return nil, fmt.Errorf("召唤石 SlotID %d 使用 2.1.1 新记录；可原样装备，不能写入其词条", slotID)
+		}
 		prepared = append(prepared, preparedLoadoutSummonEdit{slotID: slotID, unitID: unitID, state: draft})
 	}
 	return prepared, nil

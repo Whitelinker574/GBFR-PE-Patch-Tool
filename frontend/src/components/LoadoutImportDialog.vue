@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { language } from '../i18n'
 
 const props = defineProps({
   draft: { type: Object, default: null },
@@ -45,7 +46,10 @@ const needsLevel100Selection = computed(() => targetNeedsLevel100.value &&
 const levelPromotionUnavailable = computed(() => targetNeedsLevel100.value && !has.value.characterLevel)
 const masteryBlocked = computed(() => !caps.value.targetMasterSystem || levelPromotionUnavailable.value)
 const characterGrowthBlocked = computed(() => levelPromotionUnavailable.value)
-const summonBlocked = computed(() => has.value.summons && !caps.value.targetSummonSystem)
+const summonMissing = computed(() => props.draft?.missingByScope?.summons || [])
+const summonSystemBlocked = computed(() => has.value.summons && !caps.value.targetSummonSystem)
+const summonBlocked = computed(() => has.value.summons && (summonSystemBlocked.value || summonMissing.value.length > 0))
+const missingSummonLabel = computed(() => language.value === 'en' ? 'Required instance missing' : '缺少所需实例')
 const availableKeys = computed(() => categoryKeys.filter(key => has.value[key]
   && !(masteryBlocked.value && ['mastery', 'masterProgress'].includes(key))
   && !(characterGrowthBlocked.value && key === 'characterGrowth')
@@ -206,7 +210,7 @@ function submit() {
             <i class="import-choice-icon" aria-hidden="true">✧</i><span><b>只导入武器祝福</b><small>{{ has.wrightstone ? '写入目标武器实际生效的祝福类型与三条附加技能；不改变武器等级' : missingSourceDescription }}</small></span><em>{{ !has.wrightstone ? '未记录' : choices.wrightstone ? '已选择' : '保留目标' }}</em>
           </button>
           <button type="button" class="import-choice" :class="{ on: choices.summons, unavailable: !has.summons, blocked: has.summons && summonBlocked }" :disabled="!has.summons || summonBlocked" @click="toggle('summons')">
-            <i class="import-choice-icon" aria-hidden="true">☾</i><span><b>召唤石配置</b><small>{{ has.summons ? '匹配已有实例；缺少时自动新增并登记' : missingSourceDescription }}</small></span><em>{{ !has.summons ? '未记录' : summonBlocked ? '系统未开放' : choices.summons ? '已选择' : '保留目标' }}</em>
+            <i class="import-choice-icon" aria-hidden="true">☾</i><span><b>召唤石配置</b><small>{{ summonMissing.length ? summonMissing[0] : has.summons ? '匹配已有实例；缺少时自动新增并登记' : missingSourceDescription }}</small></span><em>{{ !has.summons ? '未记录' : summonSystemBlocked ? '系统未开放' : summonBlocked ? missingSummonLabel : choices.summons ? '已选择' : '保留目标' }}</em>
           </button>
           <button type="button" class="import-choice" :class="{ on: choices.overLimit, unavailable: !has.overLimit }" :disabled="!has.overLimit" @click="toggle('overLimit')">
             <i class="import-choice-icon" aria-hidden="true">◆</i><span><b>上限突破</b><small>{{ has.overLimit ? '四槽属性与等级，可选择不覆盖' : missingSourceDescription }}</small></span><em>{{ !has.overLimit ? '未记录' : choices.overLimit ? '已选择' : '保留目标' }}</em>
@@ -226,7 +230,7 @@ function submit() {
         <div v-else-if="needsLevel100Selection" class="import-alert"><b>将自动补足角色等级</b><span>目标角色为 Lv{{ caps.targetCharacterLevel || 0 }}；保存时会先写入来源的 Lv100 与四项基础快照，再导入所选专精或角色强化。命运篇章保持目标值。</span></div>
         <div v-else-if="masteryBlocked && (has.mastery || has.masterProgress)" class="import-alert"><b>专精暂不可导入</b><span v-if="!caps.targetMasterSystem">目标存档尚未建立该角色的专精字段；请先在游戏内开放专精系统，其他项目仍可单独导入。</span><span v-else>旧版分享没有角色等级基础快照，无法把当前 Lv{{ caps.targetCharacterLevel || 0 }} 的目标安全提升到 Lv100；请用新版从源存档重新分享。</span></div>
         <div v-if="characterGrowthBlocked && has.characterGrowth" class="import-alert"><b>角色强化暂不可导入</b><span>旧版分享没有 Lv100 基础快照，无法为未满级目标同步角色强化进度；其他项目仍可单独导入。</span></div>
-        <div v-if="summonBlocked" class="import-alert"><b>召唤石系统未建立</b><span>目标存档需要先在游戏内开启对应 DLC 系统；本次可继续导入其他项目。</span></div>
+        <div v-if="summonSystemBlocked" class="import-alert"><b>召唤石系统未建立</b><span>目标存档需要先在游戏内开启对应 DLC 系统；本次可继续导入其他项目。</span></div>
 
         <footer><span>已选择 <b>{{ selectedCount }}</b> 项</span><button type="button" class="ui-btn" @click="emit('cancel')">取消</button><button type="button" class="ui-btn is-primary" :disabled="cannotApply" @click="submit">载入所选内容</button></footer>
       </section>

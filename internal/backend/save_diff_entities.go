@@ -218,6 +218,10 @@ func saveDiffSummonEntity(index *saveDiffEntityIndex, section string, unitID uin
 	if pair, found := index.summonNames[hash]; found && strings.TrimSpace(pair[0]) != "" && strings.TrimSpace(pair[1]) != "" {
 		return SaveDiffEntity{Kind: "summon", Key: fmt.Sprintf("summon:%08X", hash), NameZh: pair[0], NameEn: pair[1], DetailZh: fmt.Sprintf("召唤石 Hash 0x%08X", hash), DetailEn: fmt.Sprintf("Summon Hash 0x%08X", hash), Confidence: "known"}
 	}
+	if label, found := summon211TypeLabel(hash); found {
+		return SaveDiffEntity{Kind: "summon", Key: fmt.Sprintf("summon:%08X", hash), NameZh: label.NameZh, NameEn: label.NameEn,
+			DetailZh: fmt.Sprintf("2.1.1 召唤石 Hash 0x%08X · 仅识别名称", hash), DetailEn: fmt.Sprintf("2.1.1 Summon Hash 0x%08X · label only", hash), Confidence: "known"}
+	}
 	return SaveDiffEntity{Kind: "summon", Key: fmt.Sprintf("summon:%08X", hash), NameZh: fmt.Sprintf("未收录召唤石 0x%08X", hash), NameEn: fmt.Sprintf("Uncatalogued Summon 0x%08X", hash), Confidence: "unknown"}
 }
 

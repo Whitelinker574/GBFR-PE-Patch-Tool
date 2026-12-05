@@ -3,6 +3,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const source = readFileSync(new URL('./components/SummonSaveEditor.vue', import.meta.url), 'utf8')
+
+test('new summon labels are preview-only and do not become editable choices', () => {
+  assert.match(source, /GetOptions\(\), GetPreviewLabels\(\), FindSaveFiles\(\)/)
+  assert.match(source, /previewType\(hash\)\?\.name/)
+  assert.match(source, /previewSubParam\(hash\)\?\.name/)
+  assert.match(source, /if \(previewOnly\.value\) return/)
+  assert.match(source, /v-if="previewOnly"[\s\S]*?存档原值[\s\S]*?v-else class="ui-card ui-panel editor"/)
+  assert.doesNotMatch(source, /<option v-for="item in options\.preview/)
+})
 const saveSource = readFileSync(new URL('./components/SaveSourcePicker.vue', import.meta.url), 'utf8')
 const shell = readFileSync(new URL('./components/PatchTool.vue', import.meta.url), 'utf8')
 const binding = readFileSync(new URL('../wailsjs/go/backend/SummonSaveGen.js', import.meta.url), 'utf8')

@@ -41,6 +41,8 @@ type LoadoutSummon struct {
 	UnitID         uint32  `json:"unitId"`
 	SlotID         uint32  `json:"slotId"`
 	TypeHash       string  `json:"typeHash"`
+	IconTypeHash   string  `json:"iconTypeHash,omitempty"`
+	PreviewOnly    bool    `json:"previewOnly,omitempty"`
 	Name           string  `json:"name"`
 	MainTraitHash  string  `json:"mainTraitHash"`
 	MainTraitName  string  `json:"mainTraitName"`
@@ -274,6 +276,9 @@ func readSummonInventory(data *SaveDataBinary, catalog *summonStatCatalog, warni
 		}
 		if option, ok := catalog.types[typeHash]; ok {
 			summon.Name = option.Name
+		} else if label, ok := summon211TypeLabel(typeHash); ok {
+			summon.Name = summon211LocalizedLabel(label.NameZh, label.NameEn)
+			summon.IconTypeHash = hashText(label.IconType)
 		} else {
 			appendWarning(warnings, "召唤石 SlotID %d 的类型 %s 不在内置目录中", slotID, summon.TypeHash)
 		}
@@ -295,8 +300,16 @@ func readSummonInventory(data *SaveDataBinary, catalog *summonStatCatalog, warni
 			} else {
 				appendWarning(warnings, "召唤石 SlotID %d 的副参数等级 %d 超出目录范围", slotID, summon.SubParamLevel)
 			}
+		} else if names, ok := naturalDropNewSummonBonuses211[subHash]; ok {
+			summon.SubParamName = summon211LocalizedLabel(names[0], names[1])
 		} else if subHash != 0 && subHash != EmptyHash {
 			appendWarning(warnings, "召唤石 SlotID %d 的副参数 %s 不在内置目录中", slotID, summon.SubParamHash)
+		}
+		summon.PreviewOnly = summon211SavePreviewOnly(typeHash, subHash)
+		if summon.PreviewOnly {
+			// A legacy bonus hash on a new type does not prove the final effect.
+			summon.SubParamUnit = ""
+			summon.SubParamValue = 0
 		}
 		result = append(result, summon)
 	}
