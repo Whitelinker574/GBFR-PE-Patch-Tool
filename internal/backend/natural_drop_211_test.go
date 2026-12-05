@@ -167,15 +167,29 @@ func TestNaturalDrop211OfficialCopies(t *testing.T) {
 
 	// Exercise the same file transactions the UI uses, only inside t.TempDir.
 	// Test code has no path to a write in the active Steam installation.
-	app.naturalDropMu.Lock()
-	result, err := app.deployNaturalDropFilesLocked(NaturalDropDeployRequest{
+	deploy, restore := app.DeployNaturalDropMod, app.RestoreNaturalDropDefaults
+	if stoppedErr := naturalDropRequireStoppedProcesses(); stoppedErr != nil {
+		t.Log("Game or mod manager is running; exercising only the isolated file transaction")
+		deploy = func(request NaturalDropDeployRequest) (*NaturalDropDeployResult, error) {
+			app.naturalDropMu.Lock()
+			defer app.naturalDropMu.Unlock()
+			return app.deployNaturalDropFilesLocked(request)
+		}
+		restore = func(request NaturalDropRestoreRequest) error {
+			app.naturalDropMu.Lock()
+			defer app.naturalDropMu.Unlock()
+			return app.restoreNaturalDropFilesLocked(request)
+		}
+	} else {
+		t.Log("Game is closed; exercising the public deployment and restore APIs")
+	}
+	result, err := deploy(NaturalDropDeployRequest{
 		SourceDir: tableDir, GameExePath: exeCopy,
 		Sigils: []NaturalDropSigilSelection{{SigilHash: options[0].SigilHash}},
 		Wrightstones: []NaturalDropWrightstoneSelection{{
 			MainTrait: stone.MainTrait.Hash, SubTrait1: stone.SubTraits[0].Hash, SubTrait2: stone.SubTraits[1].Hash,
 		}},
 	})
-	app.naturalDropMu.Unlock()
 	if err != nil || result.SelectedSigils != 1 || result.SelectedWrightstones != 1 || len(result.GeneratedFiles) != 6 {
 		t.Fatalf("2.1.1 file deployment failed: %+v / %v", result, err)
 	}
@@ -183,9 +197,7 @@ func TestNaturalDrop211OfficialCopies(t *testing.T) {
 	if err != nil || !workspace.Installed || !workspace.Owned {
 		t.Fatalf("2.1.1 deployment could not be reopened: %v", err)
 	}
-	app.naturalDropMu.Lock()
-	err = app.restoreNaturalDropFilesLocked(NaturalDropRestoreRequest{GameExePath: exeCopy})
-	app.naturalDropMu.Unlock()
+	err = restore(NaturalDropRestoreRequest{GameExePath: exeCopy})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,9 +230,7 @@ func TestNaturalDrop211OfficialCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	app.naturalDropMu.Lock()
-	err = app.restoreNaturalDropFilesLocked(NaturalDropRestoreRequest{GameExePath: exeCopy})
-	app.naturalDropMu.Unlock()
+	err = restore(NaturalDropRestoreRequest{GameExePath: exeCopy})
 	if err != nil {
 		t.Fatal(err)
 	}
