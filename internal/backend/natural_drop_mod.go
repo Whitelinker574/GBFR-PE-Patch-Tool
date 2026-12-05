@@ -701,6 +701,8 @@ func naturalDropGameIdentity(path string) (version, digest string, err error) {
 		return naturalDropGame205Version, digest, nil
 	case info.Size() == naturalDropGame206ExecutableSize && strings.EqualFold(digest, game206ExecutableSHA256):
 		return naturalDropGame206Version, digest, nil
+	case info.Size() == naturalDropGame211ExecutableSize && strings.EqualFold(digest, naturalDropGame211ExecutableSHA):
+		return naturalDropGame211Version, digest, nil
 	default:
 		return "", digest, fmt.Errorf("游戏程序版本不匹配（大小 %d，SHA-256 %s）", info.Size(), digest)
 	}
@@ -739,6 +741,8 @@ func naturalDropManifestIdentitySupported(version, digest string) bool {
 	case version == naturalDropGame205Version && strings.EqualFold(digest, game205ExecutableSHA256):
 		return true
 	case version == naturalDropGame206Version && strings.EqualFold(digest, game206ExecutableSHA256):
+		return true
+	case version == naturalDropGame211Version && strings.EqualFold(digest, naturalDropGame211ExecutableSHA):
 		return true
 	default:
 		return false
@@ -902,15 +906,30 @@ func (a *App) GetNaturalDropWorkspace(sourceDir, gameExePath string) (*NaturalDr
 		sourceDir = naturalDropBundledSourceID
 		workspace.SourceDir = sourceDir
 	}
-	tables, statuses, err := loadNaturalDropTables(sourceDir, true)
-	workspace.Tables = statuses
-	if err != nil {
-		return nil, err
+	var validated, version, digest string
+	var err error
+	if strings.TrimSpace(gameExePath) != "" {
+		validated, err = validateNaturalDropGameExecutable(gameExePath)
+		if err != nil {
+			return nil, err
+		}
+		version, digest, err = naturalDropGameIdentity(validated)
+		if err != nil {
+			return nil, err
+		}
+		workspace.GameExePath, workspace.GameVersion = validated, version
 	}
-	workspace.SummonTablesReady = true
-	workspace.Summons, err = buildNaturalDropCatalog(tables)
-	if err != nil {
-		return nil, err
+	if version != naturalDropGame211Version {
+		tables, statuses, loadErr := loadNaturalDropTables(sourceDir, true)
+		workspace.Tables = statuses
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		workspace.SummonTablesReady = true
+		workspace.Summons, err = buildNaturalDropCatalog(tables)
+		if err != nil {
+			return nil, err
+		}
 	}
 	wrightstoneTables, wrightstoneStatuses, wrightstoneErr := loadNaturalWrightstoneTables(sourceDir, true)
 	workspace.Tables = append(workspace.Tables, wrightstoneStatuses...)
@@ -936,29 +955,26 @@ func (a *App) GetNaturalDropWorkspace(sourceDir, gameExePath string) (*NaturalDr
 			return nil, err
 		}
 	}
-	itemTables, itemStatuses, itemErr := loadNaturalDropItemTables(sourceDir, true)
-	workspace.Tables = append(workspace.Tables, itemStatuses...)
-	if itemErr != nil {
-		return nil, itemErr
+	if version != naturalDropGame211Version {
+		itemTables, itemStatuses, itemErr := loadNaturalDropItemTables(sourceDir, true)
+		workspace.Tables = append(workspace.Tables, itemStatuses...)
+		if itemErr != nil {
+			return nil, itemErr
+		}
+		if _, err := resolveNaturalDropItemRewardPool(itemTables); err != nil {
+			return nil, err
+		}
+		workspace.Items, err = buildNaturalDropItemCatalog()
+		if err != nil {
+			return nil, err
+		}
+		workspace.ItemTablesReady = true
+		workspace.ItemRewardTargetZh = "无尽模式 · 锻造师奖励"
+		workspace.ItemRewardTargetEn = "Endless Mode · Forger's Bounty"
 	}
-	if _, err := resolveNaturalDropItemRewardPool(itemTables); err != nil {
-		return nil, err
-	}
-	workspace.Items, err = buildNaturalDropItemCatalog()
-	if err != nil {
-		return nil, err
-	}
-	workspace.ItemTablesReady = true
-	workspace.ItemRewardTargetZh = "无尽模式 · 锻造师奖励"
-	workspace.ItemRewardTargetEn = "Endless Mode · Forger's Bounty"
-	if strings.TrimSpace(gameExePath) == "" {
+	if validated == "" {
 		return workspace, nil
 	}
-	validated, err := validateNaturalDropGameExecutable(gameExePath)
-	if err != nil {
-		return nil, err
-	}
-	workspace.GameExePath = validated
 	a.rememberNaturalDropGameExecutable(validated)
 	gameDir, indexPath, backupPath, _ := naturalDropInstallPaths(validated)
 	releaseLease, err := acquireNaturalDropTransactionLease(gameDir)
@@ -966,7 +982,7 @@ func (a *App) GetNaturalDropWorkspace(sourceDir, gameExePath string) (*NaturalDr
 		return nil, err
 	}
 	defer releaseLease()
-	if err := naturalDropRecoverPreparedTransactionIfSafe(gameDir); err != nil {
+	if err := naturalDropRecoverPreparedTransactionIfSafe(gameDir, version); err != nil {
 		a.setNaturalDropStartupRecoveryError(err)
 		return nil, fmt.Errorf("恢复上次未完成的天然掉落部署失败: %w", err)
 	}
@@ -983,17 +999,17 @@ func (a *App) GetNaturalDropWorkspace(sourceDir, gameExePath string) (*NaturalDr
 	workspace.IndexValid = true
 	workspace.IndexSummary = naturalDropIndexSummary(index)
 	manifest, owned := naturalDropOwnedInstall(gameDir)
+	if err := naturalDropValidate211Index(version, fileSHA256(indexData), manifest); err != nil {
+		return nil, err
+	}
 	workspace.Owned = owned
 	workspace.BackupReady = owned
 	if owned {
 		currentDigest := fileSHA256(indexData)
 		workspace.Installed = strings.EqualFold(currentDigest, manifest.DeployedIndexSHA) && naturalDropGeneratedFilesMatch(gameDir, manifest)
-		version, digest, identityErr := naturalDropGameIdentity(validated)
-		if identityErr == nil {
-			_, _, migrating, verifyErr := naturalDropResolveOwnedBaseline(gameDir, manifest, indexData,
-				naturalDropGameIdentityRecord{Version: version, SHA256: digest})
-			workspace.MigrationReady = migrating && verifyErr == nil
-		}
+		_, _, migrating, verifyErr := naturalDropResolveOwnedBaseline(gameDir, manifest, indexData,
+			naturalDropGameIdentityRecord{Version: version, SHA256: digest})
+		workspace.MigrationReady = migrating && verifyErr == nil
 	} else if _, err := os.Stat(backupPath); err == nil {
 		workspace.BackupReady = true
 	}
@@ -1689,7 +1705,7 @@ func naturalDropReadVerifiedSnapshot(gameDir, name, expectedSHA string) ([]byte,
 	return data, nil
 }
 
-func naturalDropRecoverPreparedTransaction(gameDir string) error {
+func naturalDropRecoverPreparedTransaction(gameDir string, gameVersions ...string) error {
 	canonicalGameDir, err := naturalDropCanonicalPath(gameDir)
 	if err != nil {
 		return err
@@ -1700,6 +1716,10 @@ func naturalDropRecoverPreparedTransaction(gameDir string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if len(gameVersions) > 0 && gameVersions[0] == naturalDropGame211Version &&
+		(journal.GameVersion != naturalDropGame211Version || !strings.EqualFold(journal.GameExecutableSHA, naturalDropGame211ExecutableSHA)) {
+		return errors.New("发现旧版游戏遗留的未完成部署；保留日志和备份，拒绝将旧版快照恢复到游戏 2.1.1")
 	}
 	indexSnapshot, err := naturalDropReadVerifiedSnapshot(canonicalGameDir, journal.BeforeIndexSnapshot, journal.BeforeIndexSHA)
 	if err != nil {
@@ -1822,7 +1842,7 @@ func naturalDropRecoverPreparedTransaction(gameDir string) error {
 	return nil
 }
 
-func naturalDropRecoverPreparedTransactionIfSafe(gameDir string) error {
+func naturalDropRecoverPreparedTransactionIfSafe(gameDir string, gameVersions ...string) error {
 	journalPath := filepath.Join(gameDir, naturalDropPrepareJournalName)
 	if _, err := os.Stat(journalPath); os.IsNotExist(err) {
 		return nil
@@ -1832,7 +1852,7 @@ func naturalDropRecoverPreparedTransactionIfSafe(gameDir string) error {
 	if err := naturalDropRequireStoppedProcesses(); err != nil {
 		return fmt.Errorf("检测到上次未完成的天然掉落部署；请先完全退出游戏再恢复: %w", err)
 	}
-	return naturalDropRecoverPreparedTransaction(gameDir)
+	return naturalDropRecoverPreparedTransaction(gameDir, gameVersions...)
 }
 
 func recoverNaturalDropTransactionsAtStartup(configuredGameExePath string) error {
@@ -1869,13 +1889,18 @@ func recoverNaturalDropTransactionsAtStartup(configuredGameExePath string) error
 			recoveryErr = errors.Join(recoveryErr, fmt.Errorf("验证待恢复游戏目录失败: %w", err))
 			continue
 		}
+		version, _, err := naturalDropGameIdentity(validated)
+		if err != nil {
+			recoveryErr = errors.Join(recoveryErr, err)
+			continue
+		}
 		gameDir = filepath.Dir(validated)
 		releaseLease, err := acquireNaturalDropTransactionLease(gameDir)
 		if err != nil {
 			recoveryErr = errors.Join(recoveryErr, err)
 			continue
 		}
-		err = naturalDropRecoverPreparedTransactionIfSafe(gameDir)
+		err = naturalDropRecoverPreparedTransactionIfSafe(gameDir, version)
 		releaseLease()
 		if err != nil {
 			recoveryErr = errors.Join(recoveryErr, fmt.Errorf("恢复 %s 失败: %w", gameDir, err))
@@ -2042,6 +2067,11 @@ func (a *App) DeployNaturalDropMod(request NaturalDropDeployRequest) (*NaturalDr
 	if err := naturalDropRequireStoppedProcesses(); err != nil {
 		return nil, err
 	}
+	return a.deployNaturalDropFilesLocked(request)
+}
+
+// Called with naturalDropMu held, after the public game/process guard.
+func (a *App) deployNaturalDropFilesLocked(request NaturalDropDeployRequest) (*NaturalDropDeployResult, error) {
 	if len(request.Selections) == 0 && len(request.Sigils) == 0 && len(request.Wrightstones) == 0 && len(request.Items) == 0 {
 		return nil, errors.New("请至少选择一颗召唤石、因子、祝福石或物品")
 	}
@@ -2057,13 +2087,16 @@ func (a *App) DeployNaturalDropMod(request NaturalDropDeployRequest) (*NaturalDr
 	if err != nil {
 		return nil, err
 	}
+	if err := naturalDropValidateVersionSelections(gameVersion, request); err != nil {
+		return nil, err
+	}
 	gameDir, indexPath, backupPath, manifestPath := naturalDropInstallPaths(gameExePath)
 	releaseLease, err := acquireNaturalDropTransactionLease(gameDir)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseLease()
-	if err := naturalDropRecoverPreparedTransaction(gameDir); err != nil {
+	if err := naturalDropRecoverPreparedTransaction(gameDir, gameVersion); err != nil {
 		a.setNaturalDropStartupRecoveryError(err)
 		return nil, fmt.Errorf("恢复上次未完成的天然掉落部署失败: %w", err)
 	}
@@ -2138,6 +2171,9 @@ func (a *App) DeployNaturalDropMod(request NaturalDropDeployRequest) (*NaturalDr
 	owned := manifestErr == nil
 	if manifestErr != nil && !os.IsNotExist(manifestErr) {
 		return nil, fmt.Errorf("发现无法验证的天然掉落清单: %w", manifestErr)
+	}
+	if err := naturalDropValidate211Index(gameVersion, fileSHA256(currentIndex), manifest); err != nil {
+		return nil, err
 	}
 	var baseIndex []byte
 	var oldBackup []byte
@@ -2326,6 +2362,11 @@ func (a *App) RestoreNaturalDropDefaults(request NaturalDropRestoreRequest) erro
 	if err := naturalDropRequireStoppedProcesses(); err != nil {
 		return err
 	}
+	return a.restoreNaturalDropFilesLocked(request)
+}
+
+// Called with naturalDropMu held, after the public game/process guard.
+func (a *App) restoreNaturalDropFilesLocked(request NaturalDropRestoreRequest) error {
 	gameExePath, err := validateNaturalDropGameExecutable(request.GameExePath)
 	if err != nil {
 		return err
@@ -2341,7 +2382,7 @@ func (a *App) RestoreNaturalDropDefaults(request NaturalDropRestoreRequest) erro
 		return err
 	}
 	defer releaseLease()
-	if err := naturalDropRecoverPreparedTransaction(gameDir); err != nil {
+	if err := naturalDropRecoverPreparedTransaction(gameDir, gameVersion); err != nil {
 		a.setNaturalDropStartupRecoveryError(err)
 		return fmt.Errorf("恢复上次未完成的天然掉落部署失败: %w", err)
 	}

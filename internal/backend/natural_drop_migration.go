@@ -25,6 +25,8 @@ func naturalDropKnownOriginalIndex(identity naturalDropGameIdentityRecord, diges
 		expected = "4FA5FDE9A94D3F995CB3DCFADB1238DCA739CDD313C15BD59109E9DBF3385802"
 	case naturalDropGame206Version:
 		expected = "0A6B9989F0F0E59C4E67D5128A115DFB12560397A3421BDCCFB65D1DEBBB73F9"
+	case naturalDropGame211Version:
+		expected = naturalDropGame211IndexSHA
 	default:
 		return false
 	}
@@ -36,7 +38,13 @@ func naturalDropKnownOriginalIndex(identity naturalDropGameIdentityRecord, diges
 // it must NEVER replace the new original index during migration or removal.
 func naturalDropResolveOwnedBaseline(gameDir string, manifest *naturalDropManifest, current []byte, identity naturalDropGameIdentityRecord) (base, oldBackup []byte, migrating bool, err error) {
 	digest := fileSHA256(current)
-	if strings.EqualFold(digest, manifest.OriginalIndexSHA) || strings.EqualFold(digest, manifest.DeployedIndexSHA) {
+	if err = naturalDropValidate211Index(identity.Version, digest, manifest); err != nil {
+		return nil, nil, false, err
+	}
+	// Even if a legacy manifest records the new original digest as its deployed
+	// digest, its old baseline must never be restored on the new installation.
+	sameBaseline := identity.Version != naturalDropGame211Version || strings.EqualFold(manifest.OriginalIndexSHA, naturalDropGame211IndexSHA)
+	if sameBaseline && (strings.EqualFold(digest, manifest.OriginalIndexSHA) || strings.EqualFold(digest, manifest.DeployedIndexSHA)) {
 		base, err = naturalDropVerifyOwnedCurrent(gameDir, manifest, current)
 		return base, base, false, err
 	}

@@ -4,6 +4,14 @@ import { readFileSync } from 'node:fs'
 
 const source = readFileSync(new URL('./components/NaturalDropLab.vue', import.meta.url), 'utf8')
 
+test('game 2.1.1 advertises only the unchanged Transmarvel scope and explains incompatible pending rows', () => {
+  assert.match(source, /workspace\.value\?\.gameVersion === '2\.1\.1'/)
+  assert.match(source, /v-if="transmarvelOnlyOn211"[\s\S]*?仅因子和祝福石炼成/)
+  assert.match(source, /selectedList\.length \|\| selectedItems\.length[\s\S]*?请先从待部署清单移除召唤石和普通物品/)
+  assert.match(source, /selectedList\.value\.length === 0 \|\| tableReady\.value/)
+  assert.match(source, /selectedItems\.value\.length === 0 \|\| itemTableReady\.value/)
+})
+
 test('cross-version recovery explains preservation instead of restoring an old game index', () => {
   assert.match(source, /workspace\.migrationReady/)
   assert.match(source, /result\.migrationArchive/)

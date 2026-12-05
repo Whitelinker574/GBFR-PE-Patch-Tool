@@ -48,11 +48,14 @@ const tx = (zh, en) => language.value === 'en' ? en : zh
 const displayName = item => language.value === 'en' ? item?.nameEn : item?.nameZh
 const displayKind = item => language.value === 'en' ? item?.typeNameEn : item?.typeNameZh
 const usingBundledTables = computed(() => sourceDir.value === 'builtin://dlc-2.0.2')
+const checkedTableCount = computed(() => workspace.value?.tables?.filter(table => table.valid).length ?? 0)
+const expectedTableCount = computed(() => workspace.value?.tables?.length || 11)
 const tableReady = computed(() => workspace.value?.summonTablesReady === true)
 const sigilTableReady = computed(() => workspace.value?.sigilTablesReady === true)
 const wrightstoneTableReady = computed(() => workspace.value?.wrightstoneTablesReady === true)
 const itemTableReady = computed(() => workspace.value?.itemTablesReady === true)
 const gameReady = computed(() => Boolean(workspace.value?.indexValid && gameExePath.value))
+const transmarvelOnlyOn211 = computed(() => workspace.value?.gameVersion === '2.1.1')
 const selectedList = computed(() => Object.entries(selections)
   .filter(([, value]) => value?.enabled)
   .map(([typeHash, value]) => ({ typeHash, mainTrait: value.mainTrait, subParam: value.subParam })))
@@ -529,13 +532,13 @@ onBeforeUnmount(() => {
       <div class="advanced-drop-content">
     <section class="drop-setup" aria-labelledby="drop-setup-title">
       <div class="section-heading">
-        <div><h3 id="drop-setup-title">{{ tx('第一步 · 确认游戏目录', 'Step 1 · Verify the game folder') }}</h3><p>{{ tx('十一张内置表会自动完成大小和 SHA-256 校验；正常使用只需选择游戏程序。维护者仍可切换到本机表做严格对照。', 'All eleven built-in tables are checked automatically by size and SHA-256. Normal use only requires the game executable; maintainers can still select local tables for strict comparison.') }}</p></div>
+        <div><h3 id="drop-setup-title">{{ tx('第一步 · 确认游戏目录', 'Step 1 · Verify the game folder') }}</h3><p>{{ tx('工具按游戏版本逐张核对所用表的大小和 SHA-256；正常使用只需选择游戏程序。维护者仍可切换到本机表做严格对照。', 'The size and SHA-256 of each applicable table are checked for the selected game version. Normal use only requires the game executable; maintainers can still select local tables for strict comparison.') }}</p></div>
         <span v-if="workspace?.owned" class="install-state owned">{{ workspace.installed ? tx('天然掉落已启用', 'Natural drops enabled') : workspace.migrationReady ? tx('游戏已更新，可迁移旧部署', 'Game updated; legacy deployment can be migrated') : tx('部署状态需恢复', 'Deployment needs recovery') }}</span>
       </div>
       <div class="path-rows">
         <div class="path-row">
           <span class="path-index">01</span>
-          <div><b>{{ tx('2.0.2 原表模板', '2.0.2 source templates') }}</b><code :title="sourceDir">{{ usingBundledTables ? tx('程序内置 · 11/11 逐张 SHA-256 校验', 'Built in · 11/11 files SHA-256 verified') : sourceDir }}</code></div>
+          <div><b>{{ tx('原表模板', 'Source templates') }}</b><code :title="sourceDir">{{ usingBundledTables ? tx(`程序内置 · ${checkedTableCount}/${expectedTableCount} 张通过 SHA-256 校验`, `Built in · ${checkedTableCount}/${expectedTableCount} tables SHA-256 verified`) : sourceDir }}</code></div>
           <button class="ui-btn is-sm is-ghost" type="button" :disabled="busy" @click="chooseSource">{{ tx('维护者对照', 'Maintainer override') }}</button>
         </div>
         <div class="path-row">
@@ -557,6 +560,11 @@ onBeforeUnmount(() => {
         <b>{{ tx('原生索引已验证', 'Native index verified') }}</b>
         <span>{{ workspace.indexSummary }}</span>
         <code>{{ workspace.indexPath }}</code>
+      </div>
+      <div v-if="transmarvelOnlyOn211" class="ui-notice is-warn">
+        <b>{{ tx('2.1.1 · 仅因子和祝福石炼成', '2.1.1 · Sigil and wrightstone Transmarvel only') }}</b>
+        <span>{{ tx('这五张表与旧版逐字节一致；已用文件副本核对索引生成与回滚，尚未验证游戏内产出。召唤石和普通物品奖励表已更新，不能部署旧表。', 'These five tables are byte-identical to the previous build. Index generation and rollback passed on file copies; in-game results are not yet verified. Changed summon and regular item rewards cannot use the old tables.') }}</span>
+        <span v-if="selectedList.length || selectedItems.length">{{ tx('请先从待部署清单移除召唤石和普通物品。', 'Remove summons and regular items from the pending list first.') }}</span>
       </div>
     </section>
 
