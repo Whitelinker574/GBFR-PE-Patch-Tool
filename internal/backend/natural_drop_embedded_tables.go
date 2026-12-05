@@ -11,6 +11,55 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
+func decodeVerifiedNaturalDropBundle(payload string, order []naturalDropTableRequirement) (map[string][]byte, error) {
+	encoded := strings.NewReplacer("\r", "", "\n", "", "\t", "", " ", "").Replace(payload)
+	compressed, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("内置原表编码损坏: %w", err)
+	}
+	decoder, err := zstd.NewReader(nil, zstd.WithDecoderMaxMemory(8<<20), zstd.WithDecoderMaxWindow(8<<20))
+	if err != nil {
+		return nil, err
+	}
+	defer decoder.Close()
+	raw, err := decoder.DecodeAll(compressed, nil)
+	if err != nil {
+		return nil, fmt.Errorf("解压内置原表失败: %w", err)
+	}
+	result := make(map[string][]byte, len(order))
+	offset := 0
+	for _, table := range order {
+		if !validIntSpan(offset, table.Size, len(raw)) {
+			return nil, fmt.Errorf("内置原表目录损坏: %s", table.Name)
+		}
+		data := raw[offset : offset+table.Size]
+		if fileSHA256(data) != table.SHA256 {
+			return nil, fmt.Errorf("内置原表校验失败: %s", table.Name)
+		}
+		result[table.Name] = data
+		offset += table.Size
+	}
+	if offset != len(raw) {
+		return nil, errors.New("内置原表存在未声明数据")
+	}
+	return result, nil
+}
+
+func naturalDropBundledTableForVersion(version, name string) ([]byte, error) {
+	if version != naturalDropGame211Version {
+		return naturalDropBundledTable(name)
+	}
+	tables, err := naturalDrop211Bundle()
+	if err != nil {
+		return nil, err
+	}
+	data, ok := tables[name]
+	if !ok {
+		return nil, fmt.Errorf("内置 2.1.1 原表缺少 %s", name)
+	}
+	return append([]byte(nil), data...), nil
+}
+
 const (
 	naturalDropBundledSourceID = "builtin://dlc-2.0.2"
 	naturalDropBundledRawSize  = 1_935_344

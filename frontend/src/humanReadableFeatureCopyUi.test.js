@@ -31,8 +31,8 @@ test('tool entry copy tells users what changes, how to apply it, and how to reco
 
 test('embedded natural-drop catalogs are described as app-owned data, not a user-supplied folder', () => {
   const block = shell.match(/naturalDrop:\s*\{[\s\S]*?\n  \},/)?.[0] || ''
-  assert.match(block, /应用内置的 2\.0\.2 目录/)
-  assert.match(block, /十一张 2\.0\.2 精确表已随应用内嵌并校验/)
+  assert.match(block, /对应游戏版本的内置目录/)
+  assert.match(block, /内置表依游戏版本逐张校验，不需要自行解包/)
   assert.match(block, /普通物品会加入“无尽模式·锻造师奖励池”/)
   assert.doesNotMatch(block, /自行解包得到|选择.*system\/table/)
 })
@@ -77,7 +77,8 @@ test('new shell copy has exact English translations instead of mixed-language fa
     '货币、素材与任务掉落',
     '给所选存档补充素材和养成资源，或调整武器等级与强化进度；只改你在页面中确认的项目。',
     '修改游戏实际读取的掉落与锻造表：可添加 Transmarvel 因子、召唤石、祝福石和普通物品，不会直接向存档背包添加物品。',
-    '十一张 2.0.2 精确表已随应用内嵌并校验，不需要自行解包；普通物品会加入“无尽模式·锻造师奖励池”。发现同表冲突时会停止，避免覆盖其他模组。',
+    '内置表依游戏版本逐张校验，不需要自行解包；普通物品会加入“无尽模式·锻造师奖励池”。发现同表冲突时会停止，避免覆盖其他模组。',
+    '2.1.1 离线文件 · 实验',
     '查看整套配装，手动编辑或按技能目标配因子',
     '运行时读取额外库存因子，不扩存档十二槽',
     '第二步 · 配置要新增的因子',

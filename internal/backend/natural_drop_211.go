@@ -1,8 +1,10 @@
 package backend
 
 import (
+	_ "embed"
 	"errors"
 	"strings"
+	"sync"
 )
 
 // Steam public build 26700131, verified against the installed files. This
@@ -14,11 +16,52 @@ const (
 	naturalDropGame211IndexSHA       = "0AB16F8F1C22560E34D76795D074CDDF237BD8E4A13D3EF723A9670D7A463D0B"
 )
 
-func naturalDropValidateVersionSelections(version string, request NaturalDropDeployRequest) error {
-	if version == naturalDropGame211Version && (len(request.Selections) > 0 || len(request.Items) > 0) {
-		return errors.New("游戏 2.1.1 的召唤石和普通物品奖励表已更改；本版仅可部署因子和祝福石炼成。请从待部署清单移除召唤石和普通物品")
+var naturalDropSummonRequirements211 = []naturalDropTableRequirement{
+	{"summon.tbl", 8088, "C177AF925D526E5B7A9CD72B11A80245294A3E8259D6DA09A2C88D5676C48844"},
+	{"summon_lot.tbl", 19508, "32D9E0AB6ACB011C9C57E4EC5783702F1D2BAED76EFB0F5C35239FB91C7DED88"},
+	{"reward_summon_lot.tbl", 11576, "23D6B5D6871C70BF3ABA0348D7C2D7D4A2C60D7BE8F7DB83E845E4B18620F2FE"},
+}
+
+var naturalDropItemRequirements211 = []naturalDropTableRequirement{
+	{"reward.tbl", 331820, "1C9BC8BDDD89BFCCDCEB0DD7811E7F2A2F79AE4B3E485EE25AEF9699E0D0DD05"},
+	{"reward_lot.tbl", 1509128, "257FE372C1BB8D9AC644676872DD80B1AA5C0DFA5588612386FF404B6C09D1E5"},
+	{"endlessmode_package.tbl", 7400, "925FDA21220C52B50A39558F121F984C8B0B6EF060047CB755EA7CA24A2AE758"},
+}
+
+//go:embed data/natural_drop_tables_211.zstd.b64
+var naturalDropBundledPayload211 string
+
+var naturalDrop211Bundle = sync.OnceValues(func() (map[string][]byte, error) {
+	order := append(append([]naturalDropTableRequirement(nil), naturalDropSummonRequirements211...), naturalDropItemRequirements211...)
+	return decodeVerifiedNaturalDropBundle(naturalDropBundledPayload211, order)
+})
+
+func naturalDropSummonRequirements(version string) []naturalDropTableRequirement {
+	if version == naturalDropGame211Version {
+		return naturalDropSummonRequirements211
 	}
-	return nil
+	return naturalDropRequiredTables
+}
+
+func naturalDropItemRequirements(version string) []naturalDropTableRequirement {
+	if version == naturalDropGame211Version {
+		return naturalDropItemRequirements211
+	}
+	return naturalDropItemRequiredTables
+}
+
+func naturalDropSummonRowSize(version string) int {
+	if version == naturalDropGame211Version {
+		return 40
+	}
+	return summonTableRowSize
+}
+
+func naturalDropEndlessPackageLayout(version string) (rowSize, packageKeyOffset int) {
+	if version == naturalDropGame211Version {
+		return 112, 52
+	}
+	return endlessPackageTableRowSize, 64
 }
 
 // Reject unrecognized indices on the new build, even if an old tool-owned

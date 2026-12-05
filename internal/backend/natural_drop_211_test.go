@@ -2,6 +2,7 @@ package backend
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,24 +10,131 @@ import (
 	"testing"
 )
 
-func TestNaturalDrop211OnlyVerifiedOfflineScopes(t *testing.T) {
-	for _, request := range []NaturalDropDeployRequest{
-		{Selections: []NaturalDropSelection{{}}},
-		{Items: []NaturalDropItemSelection{{}}, Sigils: []NaturalDropSigilSelection{{}}},
-	} {
-		if naturalDropValidateVersionSelections(naturalDropGame211Version, request) == nil {
-			t.Fatal("new game accepted old reward tables")
-		}
-		if err := naturalDropValidateVersionSelections(naturalDropGame206Version, request); err != nil {
-			t.Fatalf("older game unexpectedly rejected: %v", err)
-		}
-	}
-	request := NaturalDropDeployRequest{Sigils: []NaturalDropSigilSelection{{}}, Wrightstones: []NaturalDropWrightstoneSelection{{}}}
-	if err := naturalDropValidateVersionSelections(naturalDropGame211Version, request); err != nil {
-		t.Fatal(err)
-	}
+func TestNaturalDrop211BundleUsesExactTablesAndPreservesNewRewards(t *testing.T) {
 	if isSupportedRuntimeExecutableDigest(naturalDropGame211ExecutableSHA) {
 		t.Fatal("offline support must not enable live attachment")
+	}
+	source, statuses, err := loadNaturalDropTables("", true, naturalDropGame211Version)
+	if err != nil || len(statuses) != 3 {
+		t.Fatalf("2.1.1 bundle: %v", err)
+	}
+	rows, err := naturalDropSummonRows(source.Summon, naturalDropGame211Version)
+	if err != nil || len(rows) != 202 || rows[0xA34BDECB].SkillPool != 0x3BFD89DE || rows[0xA34BDECB].EquipPool != 0x439EA421 {
+		t.Fatalf("unexpected 2.1.1 Pyet-A row: %+v / %v", rows[0xA34BDECB], err)
+	}
+	catalog, err := buildNaturalDropCatalog(source)
+	if err != nil || len(catalog) != 157 {
+		t.Fatalf("unexpected 2.1.1 certified picker scope: %d / %v", len(catalog), err)
+	}
+	for _, spec := range naturalDropNewSummons211 {
+		found := false
+		for _, option := range catalog {
+			if hash, err := ParseHashHex(option.TypeHash); err == nil && hash == spec.Hash {
+				icon, err := ParseHashHex(option.IconTypeHash)
+				if err != nil || icon != spec.IconType || option.NameZh != spec.NameZh || option.NameEn != spec.NameEn || len(option.SubParams) != 11 {
+					t.Fatalf("new summon labels, bonus scope, or matched art did not round-trip: %+v", option)
+				}
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing verified new summon %08X", spec.Hash)
+		}
+	}
+	selection := NaturalDropSelection{TypeHash: "0xA34BDECB", MainTrait: "0x74AA75D6", SubParam: "0xBC4E92CB"}
+	patched, affected, err := patchNaturalDropTables(source, []NaturalDropSelection{selection})
+	if err != nil || affected != 4 {
+		t.Fatalf("expected four verified reward pools: %d / %v", affected, err)
+	}
+	newSelection := NaturalDropSelection{TypeHash: "0x3F572A17", MainTrait: selection.MainTrait, SubParam: "0x1C02614A"}
+	patchedNew, affectedNew, err := patchNaturalDropTables(source, []NaturalDropSelection{newSelection})
+	if err != nil || affectedNew != 2 {
+		t.Fatalf("expected exactly two new-variant reward pools: %d / %v", affectedNew, err)
+	}
+	newRows, err := naturalDropSummonRows(patchedNew.Summon, naturalDropGame211Version)
+	if err != nil || newRows[0x3F572A17].EquipPool == rows[0x3F572A17].EquipPool ||
+		newRows[0xA34BDECB] != rows[0xA34BDECB] {
+		t.Fatalf("new variant must use a private pool without altering the legacy variant: %v", err)
+	}
+	newSelection.SubParam = selection.SubParam
+	if _, _, err := patchNaturalDropTables(source, []NaturalDropSelection{newSelection}); err == nil {
+		t.Fatal("accepted a legacy bonus in a new variant's bonus pool")
+	}
+	removedSelection := NaturalDropSelection{TypeHash: "0xDFAB70B7", MainTrait: selection.MainTrait, SubParam: selection.SubParam}
+	if _, _, err := patchNaturalDropTables(source, []NaturalDropSelection{removedSelection}); err == nil {
+		t.Fatal("accepted a summon removed from the direct 2.1.1 reward pools")
+	}
+	// Every byte of the original summon pool rows, including the 249 newer
+	// rows, must survive. The selected stone receives new private rows only.
+	if !bytes.Equal(patched.SummonLot[4:len(source.SummonLot)], source.SummonLot[4:]) {
+		t.Fatal("summon generation overwrote original bonus pools")
+	}
+	offset := rows[0xA34BDECB].Offset
+	if !bytes.Equal(patched.Summon[:offset], source.Summon[:offset]) ||
+		!bytes.Equal(patched.Summon[offset+40:], source.Summon[offset+40:]) {
+		t.Fatal("summon generation modified a neighboring stone")
+	}
+	verifiedPools := map[uint32]bool{0xE184D5DA: true, 0x6F6D86B1: true, 0x042F0DCD: true, 0xEF0F5BCB: true}
+	for pos := 8; pos < len(source.RewardSummonLot); pos += rewardSummonLotRowSize {
+		pool := binary.LittleEndian.Uint32(source.RewardSummonLot[pos:])
+		if !verifiedPools[pool] && !bytes.Equal(source.RewardSummonLot[pos:pos+rewardSummonLotRowSize], patched.RewardSummonLot[pos:pos+rewardSummonLotRowSize]) {
+			t.Fatalf("unselected reward pool %#x was overwritten", pool)
+		}
+	}
+	items, statuses, err := loadNaturalDropItemTables("", true, naturalDropGame211Version)
+	if err != nil || len(statuses) != 3 {
+		t.Fatalf("2.1.1 item bundle: %v", err)
+	}
+	pool, err := resolveNaturalDropItemRewardPool(items)
+	if err != nil || pool != naturalDropDefaultItemPool {
+		t.Fatalf("2.1.1 reward link: %08X / %v", pool, err)
+	}
+	itemCatalog, err := buildNaturalDropItemCatalog()
+	if err != nil || len(itemCatalog) == 0 {
+		t.Fatalf("reward item choices: %v", err)
+	}
+	itemHash, err := ParseHashHex(itemCatalog[0].Hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modifiedItems, err := patchNaturalDropItemTable(items, []NaturalDropItemSelection{{ItemHash: itemCatalog[0].Hash, Quantity: 7, Weight: 10000}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for pos := 8; pos < len(modifiedItems); pos += rewardLotTableRowSize {
+		row := modifiedItems[pos : pos+rewardLotTableRowSize]
+		if binary.LittleEndian.Uint32(row[8:]) == pool && binary.LittleEndian.Uint32(row[12:]) == itemHash {
+			found = binary.LittleEndian.Uint32(row) == 7
+			continue
+		}
+		if pos >= len(items.RewardLots) || !bytes.Equal(row, items.RewardLots[pos:pos+rewardLotTableRowSize]) {
+			t.Fatalf("item generation overwrote unrelated reward row at %d", pos)
+		}
+	}
+	if !found {
+		t.Fatal("did not read back new quantity")
+	}
+}
+
+func TestNaturalDrop211RejectsMixedVersionTemplates(t *testing.T) {
+	dir := t.TempDir()
+	// Each request accepts only whole-version fingerprints, not a valid table
+	// from an earlier game with a coincidentally compatible record stride.
+	for _, name := range []string{"summon.tbl", "reward.tbl"} {
+		data, err := naturalDropBundledTable(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, statuses, err := loadNaturalDropTables(dir, true, naturalDropGame211Version); err == nil || len(statuses) != 1 || statuses[0].Valid {
+		t.Fatalf("wrong summon table version accepted: %v / %v", statuses, err)
+	}
+	if _, statuses, err := loadNaturalDropItemTables(dir, true, naturalDropGame211Version); err == nil || len(statuses) != 1 || statuses[0].Valid {
+		t.Fatalf("wrong item table version accepted: %v / %v", statuses, err)
 	}
 }
 
@@ -89,8 +197,8 @@ func TestNaturalDrop211OfficialCopies(t *testing.T) {
 	app := &App{configPathOverride: filepath.Join(t.TempDir(), "config.json")}
 	for _, source := range []string{"", tableDir} {
 		workspace, err := app.GetNaturalDropWorkspace(source, exeCopy)
-		if err != nil || workspace.GameVersion != naturalDropGame211Version || !workspace.IndexValid || len(workspace.Tables) != 5 ||
-			!workspace.SigilTablesReady || !workspace.WrightstoneTablesReady || workspace.SummonTablesReady || workspace.ItemTablesReady {
+		if err != nil || workspace.GameVersion != naturalDropGame211Version || !workspace.IndexValid || len(workspace.Tables) != 11 ||
+			!workspace.SigilTablesReady || !workspace.WrightstoneTablesReady || !workspace.SummonTablesReady || !workspace.ItemTablesReady {
 			t.Fatalf("wrong 2.1.1 workspace: %v", err)
 		}
 	}
@@ -115,6 +223,10 @@ func TestNaturalDrop211OfficialCopies(t *testing.T) {
 		t.Fatalf("no wrightstone test selections: %v", err)
 	}
 	stone := stones[0]
+	itemCatalog, err := buildNaturalDropItemCatalog()
+	if err != nil || len(itemCatalog) == 0 {
+		t.Fatalf("no item test selections: %v", err)
+	}
 	shared, _, err = patchNaturalWrightstoneTables(shared, []NaturalDropWrightstoneSelection{{
 		MainTrait: stone.MainTrait.Hash, SubTrait1: stone.SubTraits[0].Hash, SubTrait2: stone.SubTraits[1].Hash,
 	}}, false)
@@ -185,12 +297,15 @@ func TestNaturalDrop211OfficialCopies(t *testing.T) {
 	}
 	result, err := deploy(NaturalDropDeployRequest{
 		SourceDir: tableDir, GameExePath: exeCopy,
-		Sigils: []NaturalDropSigilSelection{{SigilHash: options[0].SigilHash}},
+		Sigils:         []NaturalDropSigilSelection{{SigilHash: options[0].SigilHash}},
+		Selections:     []NaturalDropSelection{{TypeHash: "0x3F572A17", MainTrait: "0x74AA75D6", SubParam: "0x1C02614A"}},
+		Items:          []NaturalDropItemSelection{{ItemHash: itemCatalog[0].Hash, Quantity: 7, Weight: 10000}},
+		ItemMultiplier: 1,
 		Wrightstones: []NaturalDropWrightstoneSelection{{
 			MainTrait: stone.MainTrait.Hash, SubTrait1: stone.SubTraits[0].Hash, SubTrait2: stone.SubTraits[1].Hash,
 		}},
 	})
-	if err != nil || result.SelectedSigils != 1 || result.SelectedWrightstones != 1 || len(result.GeneratedFiles) != 6 {
+	if err != nil || result.SelectedSummons != 1 || result.SelectedItems != 1 || result.SelectedSigils != 1 || result.SelectedWrightstones != 1 || len(result.GeneratedFiles) != 10 {
 		t.Fatalf("2.1.1 file deployment failed: %+v / %v", result, err)
 	}
 	workspace, err := app.GetNaturalDropWorkspace("", exeCopy)

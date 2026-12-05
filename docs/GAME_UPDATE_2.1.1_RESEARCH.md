@@ -7,9 +7,13 @@
 | 部署输入 | 2.1.1 文件证据 | 本轮状态 |
 | --- | --- | --- |
 | `item_pendulum.tbl`、`gacha_lot.tbl`、`gacha_rate_group.tbl`、`gacha.tbl`、`gem.tbl` | 5 份均与既有模板逐字节一致 | 仅因子和祝福石炼成；文件副本的部署、重开确认、恢复默认与中断回滚通过。未测游戏内产出 |
-| `summon.tbl`、`summon_lot.tbl`、`reward_summon_lot.tbl` | 3 份均变化；召唤石参数和曲线也变化 | 不使用旧表部署 |
-| `reward.tbl`、`reward_lot.tbl`、`endlessmode_package.tbl` | 3 份均变化 | 不使用旧表部署 |
+| `summon.tbl`、`summon_lot.tbl`、`reward_summon_lot.tbl` | 3 份均变化；新版召唤石主表每行 40 字节，主词池、装备附加池、类型仍在 +0、+8、+16 | 用新版表部署已核对的 157 个种类（144 个旧种类、13 个新增变体）；已经没有直接奖励引用的旧变体、未识别奖励池保留原样 |
+| `reward.tbl`、`reward_lot.tbl`、`endlessmode_package.tbl` | 3 份均变化；奖励包每行 112 字节，包 ID 位于 +52，奖励引用仍在 +68 | 普通物品重新基于新版原表解析锻造师奖励池，不改其他池 |
 
 2.1.1 只接受与原版索引匹配的干净安装，或以该索引为基线且清单和文件通过完整校验的部署。更新前的旧清单可在原版新索引上归档迁移；旧版本活动事务不能恢复到 2.1.1。
 
 用本机原版文件重复验证：向 `GBFR_GAME_EXE_211_TEST`、`GBFR_DATA_INDEX_211_TEST`、`GBFR_TABLES_211_TEST` 分别传入 EXE、索引和解包表目录，再运行 `go test ./internal/backend -run '^TestNaturalDrop211' -count=1 -v`。测试不会写入游戏目录，也不会连接运行中的游戏。没有经 2.1.1 游戏生成的新存档样本，不应将此次文件适配描述为 2.1.1 存档或实时功能适配。
+
+六张变更表用 `node tools/pack_natural_drop_tables_211.mjs <已解包的 system/table> <新的输出文件>` 生成独立内置包；生成器和应用均逐表校验 SHA-256。副本测试覆盖四类内容在同一事务部署、复开和恢复。没有验证游戏内奖励产出。
+
+13 个新增召唤石的名字由 `summon.tbl` +20 对接 `summon_param.tbl` +52 的键，名称 +56 匹配原版 `text/{cs,en}/text_sum.msg`。它们共享装备加成池 `0x379BF87A`；11 个加成的名字由 `summon_base_param.tbl` +40 的键和 +44 的名称匹配 `text/{cs,en}/text_limit_bonus.msg`。离线改表只复制原版词池并调整权重，不构造或重编码新版召唤石的存档数据。

@@ -6,7 +6,7 @@ const source = readFileSync(new URL('./components/PatchTool.vue', import.meta.ur
 
 test('2.1.1 distinguishes partial offline file support from unverified live and save features', () => {
   assert.match(source, /游戏 2\.1\.1[\s\S]*?尚未验证[\s\S]*?不连接/)
-  assert.match(source, /Game 2\.1\.1[\s\S]*?Partial file support[\s\S]*?not verified[\s\S]*?does not attach/)
+  assert.match(source, /Game 2\.1\.1[\s\S]*?Offline drop tables supported[\s\S]*?not verified[\s\S]*?does not attach/)
   assert.match(source, /GAME 2\.0\.6/)
   assert.doesNotMatch(source, /class="build-chip">GAME 2\.1\.1/)
 })

@@ -488,10 +488,10 @@ const toolMeta = {
     speaker: '兰斯洛特', note: '先确认写入哪一侧，再逐条挑选。变更单核对无误后，一次写入就够了。',
   },
   naturalDrop: {
-    group: 'tools', title: '掉落与锻造规则（游戏文件）', eyebrow: 'data.i 模组 · 自动备份', status: '2.0.2–2.0.6 可用 · 实验', tone: 'calibrate',
+    group: 'tools', title: '掉落与锻造规则（游戏文件）', eyebrow: 'data.i 模组 · 自动备份', status: '2.1.1 离线文件 · 实验', tone: 'calibrate',
     description: '修改游戏实际读取的掉落与锻造表：可添加 Transmarvel 因子、召唤石、祝福石和普通物品，不会直接向存档背包添加物品。',
-    usage: ['完全退出游戏并选择游戏程序', '从应用内置的 2.0.2 目录搜索内容，填写数量或权重并加入待部署清单', '核对清单后部署；停用时恢复应用创建的游戏文件备份'],
-    caution: '十一张 2.0.2 精确表已随应用内嵌并校验，不需要自行解包；普通物品会加入“无尽模式·锻造师奖励池”。发现同表冲突时会停止，避免覆盖其他模组。',
+    usage: ['完全退出游戏并选择游戏程序', '从对应游戏版本的内置目录搜索内容，填写数量或权重后加入待部署清单', '核对清单后部署；停用时恢复应用创建的游戏文件备份'],
+    caution: '内置表依游戏版本逐张校验，不需要自行解包；普通物品会加入“无尽模式·锻造师奖励池”。发现同表冲突时会停止，避免覆盖其他模组。',
     speaker: '加兰查', note: '先确认战利品来自正确的原表，再把每一格分清。撞上别的模组时，别硬冲。',
   },
   audioMixer: {
@@ -603,7 +603,7 @@ const compatibilityCopy = computed(() => language.value === 'zh' ? {
 })
 
 const compatibilityRows = computed(() => language.value === 'zh' ? [
-  { scope: '游戏 2.1.1 更新', status: '部分文件适配', tone: 'flow', detail: '已核对 Steam 原文件与炼成表，副本通过索引生成与回滚。尚未验证游戏内炼成结果、新召唤石或新版存档写入，不连接 2.1.1 进程。' },
+  { scope: '游戏 2.1.1 更新', status: '离线掉落表已适配', tone: 'flow', detail: '用 Steam 2.1.1 原表部署召唤石（含新版新增种类）、普通物品，以及因子与祝福石炼成。副本通过部署和恢复；尚未验证新版存档写入或游戏内产出，不连接 2.1.1 进程。' },
   { scope: '游戏 2.0.6 静态数据', status: '已核对', tone: 'ok', detail: '重新解包 2,120 份 system/table：仅 item_junk_appear_rate 的五条鉴定等级改变；角色、因子、祝福、召唤石、武器和图标表保持不变' },
   { scope: '静态与离线流程', status: '数据已核对', tone: 'ok', detail: 'MSP 自然上限保持 9,999,999；配装、短码、二维码、分享图与 Logs 数据无需重建' },
   { scope: '游戏 2.0.6 实时功能', status: '已迁移 · 实验边界', tone: 'flow', detail: '共享连接入口识别 2.0.2–2.0.6；83 个目录站点和 36 条内置 DLL AOB 在本机 2.0.6 EXE 中逐项唯一核对' },
@@ -620,7 +620,7 @@ const compatibilityRows = computed(() => language.value === 'zh' ? [
   { scope: '当前维护增量', status: '2 / 2 已验证', tone: 'ok', detail: '称号搜索支持拼音；连续挑战使用唯一特征码、三字节补丁与写后回读' },
   { scope: '游戏原文件验证', status: '2.0.6 检查通过', tone: 'flow', detail: '已核对本机 2.0.6 的签名、地址与原指令；此次未执行任务内实机测试，镜头、音频和跨场景表现继续通过游玩反馈跟进' },
 ] : [
-  { scope: 'Game 2.1.1 update', status: 'Partial file support', tone: 'flow', detail: 'The Steam files and Transmarvel tables were checked; index generation and rollback passed on copies. In-game Transmarvel results, new summons, and new save edits are not verified. The tool does not attach to the 2.1.1 process.' },
+  { scope: 'Game 2.1.1 update', status: 'Offline drop tables supported', tone: 'flow', detail: 'Original Steam 2.1.1 tables support summon drops (including the new summon types), regular items, and sigil and wrightstone Transmarvel. Deployment and restoration passed on copies. New save edits and in-game results are not verified; the tool does not attach to the 2.1.1 process.' },
   { scope: 'Game 2.0.6 static data', status: 'Verified', tone: 'ok', detail: 'A fresh extraction of 2,120 system/table files found only five appraisal-level changes in item_junk_appear_rate. Character, sigil, wrightstone, summon, weapon, and icon tables are unchanged' },
   { scope: 'Static and offline flows', status: 'Data verified', tone: 'ok', detail: 'The natural MSP cap remains 9,999,999; loadouts, short codes, QR, share images, and Logs need no catalog rebuild' },
   { scope: 'Game 2.0.6 live features', status: 'Migrated · experimental boundary', tone: 'flow', detail: 'The shared attach boundary recognizes 2.0.2–2.0.6. All 83 catalog sites and 36 integrated-DLL AOBs were individually checked against the local 2.0.6 executable' },

@@ -47,21 +47,19 @@ const (
 	naturalDropDefaultItemPool              = 0xDF1DB99C
 )
 
-var naturalDropRequiredTables = []struct {
+type naturalDropTableRequirement = struct {
 	Name   string
 	Size   int
 	SHA256 string
-}{
+}
+
+var naturalDropRequiredTables = []naturalDropTableRequirement{
 	{"summon.tbl", 6812, "80BBDF59F5F56FC10DF7CDDC57ACDEC1FFC389941D3C5162D287D4DC56EE07BE"},
 	{"summon_lot.tbl", 14528, "25FAA86FB94A076B8DF02AF20232C878FD517E0DE325A497CAA6BF5644040F97"},
 	{"reward_summon_lot.tbl", 9400, "20A8EAA16BDF6413EB57D39952B6313E758DF1B9F85C634400997047407DC4A1"},
 }
 
-var naturalDropItemRequiredTables = []struct {
-	Name   string
-	Size   int
-	SHA256 string
-}{
+var naturalDropItemRequiredTables = []naturalDropTableRequirement{
 	{"reward.tbl", 327192, "52A90D18D1BECF2C4F610F98EEB44DE55FA225A314D6E7E9878CA0444C3FFF11"},
 	{"reward_lot.tbl", 1473668, "0E35B52BA171F59C1CCB4E6CC389F5B5AB0BBE3A52109DBD3066A023927BE8A0"},
 	{"endlessmode_package.tbl", 4760, "DB6067C20910F40B481360AEC28EDACA331C440A68DC5F9BC50A5BCFA5A2C75E"},
@@ -83,15 +81,16 @@ type NaturalDropTraitOption struct {
 }
 
 type NaturalDropSummonOption struct {
-	TypeHash    string                   `json:"typeHash"`
-	NameZh      string                   `json:"nameZh"`
-	NameEn      string                   `json:"nameEn"`
-	Tier        string                   `json:"tier"`
-	TypeNameZh  string                   `json:"typeNameZh"`
-	TypeNameEn  string                   `json:"typeNameEn"`
-	RewardPools int                      `json:"rewardPools"`
-	MainTraits  []NaturalDropTraitOption `json:"mainTraits"`
-	SubParams   []NaturalDropTraitOption `json:"subParams"`
+	TypeHash     string                   `json:"typeHash"`
+	IconTypeHash string                   `json:"iconTypeHash,omitempty"`
+	NameZh       string                   `json:"nameZh"`
+	NameEn       string                   `json:"nameEn"`
+	Tier         string                   `json:"tier"`
+	TypeNameZh   string                   `json:"typeNameZh"`
+	TypeNameEn   string                   `json:"typeNameEn"`
+	RewardPools  int                      `json:"rewardPools"`
+	MainTraits   []NaturalDropTraitOption `json:"mainTraits"`
+	SubParams    []NaturalDropTraitOption `json:"subParams"`
 }
 
 type NaturalDropItemOption struct {
@@ -237,12 +236,14 @@ type naturalDropGameIdentityRecord struct {
 }
 
 type naturalDropTables struct {
+	Version         string
 	Summon          []byte
 	SummonLot       []byte
 	RewardSummonLot []byte
 }
 
 type naturalDropItemTables struct {
+	Version         string
 	Rewards         []byte
 	RewardLots      []byte
 	EndlessPackages []byte
@@ -274,18 +275,18 @@ func fileSHA256(data []byte) string {
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
-func loadNaturalDropTables(sourceDir string, strictHash bool) (*naturalDropTables, []NaturalDropTableStatus, error) {
+func loadNaturalDropSourceTables(sourceDir, version string, strictHash bool, requirements []naturalDropTableRequirement) (map[string][]byte, []NaturalDropTableStatus, error) {
 	bundled := naturalDropUsesBundledSource(sourceDir)
 	if !bundled {
 		sourceDir = filepath.Clean(strings.TrimSpace(sourceDir))
 	}
-	values := make(map[string][]byte, len(naturalDropRequiredTables))
-	statuses := make([]NaturalDropTableStatus, 0, len(naturalDropRequiredTables))
-	for _, required := range naturalDropRequiredTables {
+	values := make(map[string][]byte, len(requirements))
+	statuses := make([]NaturalDropTableStatus, 0, len(requirements))
+	for _, required := range requirements {
 		var data []byte
 		var err error
 		if bundled {
-			data, err = naturalDropBundledTable(required.Name)
+			data, err = naturalDropBundledTableForVersion(version, required.Name)
 		} else {
 			data, err = os.ReadFile(filepath.Join(sourceDir, required.Name))
 		}
@@ -296,11 +297,27 @@ func loadNaturalDropTables(sourceDir string, strictHash bool) (*naturalDropTable
 		valid := len(data) == required.Size && strings.EqualFold(hash, required.SHA256)
 		statuses = append(statuses, NaturalDropTableStatus{Name: required.Name, Size: len(data), SHA256: hash, Expected: required.SHA256, Valid: valid})
 		if strictHash && !valid {
-			return nil, statuses, fmt.Errorf("%s 不是已验证的 DLC 2.0.2 原表（大小 %d，SHA-256 %s）", required.Name, len(data), hash)
+			return nil, statuses, fmt.Errorf("%s 不是已验证的游戏 %s 原表（大小 %d，SHA-256 %s）", required.Name, version, len(data), hash)
 		}
 		values[required.Name] = data
 	}
-	if _, err := tableRowCount(values["summon.tbl"], summonTableRowSize); err != nil {
+	return values, statuses, nil
+}
+
+func naturalDropTableVersion(versions []string) string {
+	if len(versions) > 0 && versions[0] != "" {
+		return versions[0]
+	}
+	return naturalDropGameVersion
+}
+
+func loadNaturalDropTables(sourceDir string, strictHash bool, versions ...string) (*naturalDropTables, []NaturalDropTableStatus, error) {
+	version := naturalDropTableVersion(versions)
+	values, statuses, err := loadNaturalDropSourceTables(sourceDir, version, strictHash, naturalDropSummonRequirements(version))
+	if err != nil {
+		return nil, statuses, err
+	}
+	if _, err := tableRowCount(values["summon.tbl"], naturalDropSummonRowSize(version)); err != nil {
 		return nil, statuses, fmt.Errorf("summon.tbl: %w", err)
 	}
 	if _, err := tableRowCount(values["summon_lot.tbl"], summonLotRowSize); err != nil {
@@ -309,36 +326,14 @@ func loadNaturalDropTables(sourceDir string, strictHash bool) (*naturalDropTable
 	if _, err := tableRowCount(values["reward_summon_lot.tbl"], rewardSummonLotRowSize); err != nil {
 		return nil, statuses, fmt.Errorf("reward_summon_lot.tbl: %w", err)
 	}
-	return &naturalDropTables{Summon: values["summon.tbl"], SummonLot: values["summon_lot.tbl"], RewardSummonLot: values["reward_summon_lot.tbl"]}, statuses, nil
+	return &naturalDropTables{Version: version, Summon: values["summon.tbl"], SummonLot: values["summon_lot.tbl"], RewardSummonLot: values["reward_summon_lot.tbl"]}, statuses, nil
 }
 
-func loadNaturalDropItemTables(sourceDir string, strictHash bool) (*naturalDropItemTables, []NaturalDropTableStatus, error) {
-	bundled := naturalDropUsesBundledSource(sourceDir)
-	if !bundled {
-		sourceDir = filepath.Clean(strings.TrimSpace(sourceDir))
-	}
-	values := make(map[string][]byte, len(naturalDropItemRequiredTables))
-	statuses := make([]NaturalDropTableStatus, 0, len(naturalDropItemRequiredTables))
-	for _, required := range naturalDropItemRequiredTables {
-		var data []byte
-		var err error
-		if bundled {
-			data, err = naturalDropBundledTable(required.Name)
-		} else {
-			data, err = os.ReadFile(filepath.Join(sourceDir, required.Name))
-		}
-		if err != nil {
-			return nil, statuses, fmt.Errorf("读取 %s 失败: %w", required.Name, err)
-		}
-		hash := fileSHA256(data)
-		valid := len(data) == required.Size && strings.EqualFold(hash, required.SHA256)
-		statuses = append(statuses, NaturalDropTableStatus{
-			Name: required.Name, Size: len(data), SHA256: hash, Expected: required.SHA256, Valid: valid,
-		})
-		if strictHash && !valid {
-			return nil, statuses, fmt.Errorf("%s 不是已验证的 DLC 2.0.2 原表（大小 %d，SHA-256 %s）", required.Name, len(data), hash)
-		}
-		values[required.Name] = data
+func loadNaturalDropItemTables(sourceDir string, strictHash bool, versions ...string) (*naturalDropItemTables, []NaturalDropTableStatus, error) {
+	version := naturalDropTableVersion(versions)
+	values, statuses, err := loadNaturalDropSourceTables(sourceDir, version, strictHash, naturalDropItemRequirements(version))
+	if err != nil {
+		return nil, statuses, err
 	}
 	if _, err := tableRowCount(values["reward.tbl"], rewardTableRowSize); err != nil {
 		return nil, statuses, fmt.Errorf("reward.tbl: %w", err)
@@ -346,10 +341,12 @@ func loadNaturalDropItemTables(sourceDir string, strictHash bool) (*naturalDropI
 	if _, err := tableRowCount(values["reward_lot.tbl"], rewardLotTableRowSize); err != nil {
 		return nil, statuses, fmt.Errorf("reward_lot.tbl: %w", err)
 	}
-	if _, err := tableRowCount(values["endlessmode_package.tbl"], endlessPackageTableRowSize); err != nil {
+	packageRowSize, _ := naturalDropEndlessPackageLayout(version)
+	if _, err := tableRowCount(values["endlessmode_package.tbl"], packageRowSize); err != nil {
 		return nil, statuses, fmt.Errorf("endlessmode_package.tbl: %w", err)
 	}
 	return &naturalDropItemTables{
+		Version:         version,
 		Rewards:         values["reward.tbl"],
 		RewardLots:      values["reward_lot.tbl"],
 		EndlessPackages: values["endlessmode_package.tbl"],
@@ -388,14 +385,15 @@ func buildNaturalDropItemCatalog() ([]NaturalDropItemOption, error) {
 	return result, nil
 }
 
-func naturalDropSummonRows(data []byte) (map[uint32]naturalDropSummonRow, error) {
-	count, err := tableRowCount(data, summonTableRowSize)
+func naturalDropSummonRows(data []byte, versions ...string) (map[uint32]naturalDropSummonRow, error) {
+	rowSize := naturalDropSummonRowSize(naturalDropTableVersion(versions))
+	count, err := tableRowCount(data, rowSize)
 	if err != nil {
 		return nil, err
 	}
 	rows := make(map[uint32]naturalDropSummonRow, count)
 	for i := 0; i < count; i++ {
-		offset := 8 + i*summonTableRowSize
+		offset := 8 + i*rowSize
 		row := naturalDropSummonRow{
 			Offset:    offset,
 			SkillPool: binary.LittleEndian.Uint32(data[offset:]),
@@ -516,7 +514,7 @@ func buildNaturalDropCatalog(tables *naturalDropTables) ([]NaturalDropSummonOpti
 	if err != nil {
 		return nil, err
 	}
-	rows, err := naturalDropSummonRows(tables.Summon)
+	rows, err := naturalDropSummonRows(tables.Summon, tables.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -568,9 +566,19 @@ func buildNaturalDropCatalog(tables *naturalDropTables) ([]NaturalDropSummonOpti
 			MainTraits: mainOptions, SubParams: subOptions,
 		})
 	}
+	if tables.Version == naturalDropGame211Version {
+		newOptions, err := buildNaturalDropNewSummonCatalog211(tables, rows, rewardTypes, mainNames)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, newOptions...)
+	}
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Tier != result[j].Tier {
 			return result[i].Tier > result[j].Tier
+		}
+		if result[i].NameZh == result[j].NameZh {
+			return result[i].TypeHash < result[j].TypeHash
 		}
 		return result[i].NameZh < result[j].NameZh
 	})
@@ -604,10 +612,10 @@ var naturalDropItemTablePaths = []string{
 	"system/table/reward_lot.tbl",
 }
 
-func naturalDropSourceFiles(includeSummons, includeWrightstones, includeSigils, includeItems bool) map[string]string {
+func naturalDropSourceFiles(includeSummons, includeWrightstones, includeSigils, includeItems bool, version string) map[string]string {
 	result := make(map[string]string, len(naturalDropRequiredTables)+len(naturalWrightstoneRequiredTables)+len(naturalSigilRequiredTables)+len(naturalDropItemRequiredTables))
 	if includeSummons {
-		for _, required := range naturalDropRequiredTables {
+		for _, required := range naturalDropSummonRequirements(version) {
 			result[required.Name] = required.SHA256
 		}
 	}
@@ -625,7 +633,7 @@ func naturalDropSourceFiles(includeSummons, includeWrightstones, includeSigils, 
 		}
 	}
 	if includeItems {
-		for _, required := range naturalDropItemRequiredTables {
+		for _, required := range naturalDropItemRequirements(version) {
 			result[required.Name] = required.SHA256
 		}
 	}
@@ -919,17 +927,15 @@ func (a *App) GetNaturalDropWorkspace(sourceDir, gameExePath string) (*NaturalDr
 		}
 		workspace.GameExePath, workspace.GameVersion = validated, version
 	}
-	if version != naturalDropGame211Version {
-		tables, statuses, loadErr := loadNaturalDropTables(sourceDir, true)
-		workspace.Tables = statuses
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		workspace.SummonTablesReady = true
-		workspace.Summons, err = buildNaturalDropCatalog(tables)
-		if err != nil {
-			return nil, err
-		}
+	tables, statuses, loadErr := loadNaturalDropTables(sourceDir, true, version)
+	workspace.Tables = statuses
+	if loadErr != nil {
+		return nil, loadErr
+	}
+	workspace.SummonTablesReady = true
+	workspace.Summons, err = buildNaturalDropCatalog(tables)
+	if err != nil {
+		return nil, err
 	}
 	wrightstoneTables, wrightstoneStatuses, wrightstoneErr := loadNaturalWrightstoneTables(sourceDir, true)
 	workspace.Tables = append(workspace.Tables, wrightstoneStatuses...)
@@ -955,23 +961,21 @@ func (a *App) GetNaturalDropWorkspace(sourceDir, gameExePath string) (*NaturalDr
 			return nil, err
 		}
 	}
-	if version != naturalDropGame211Version {
-		itemTables, itemStatuses, itemErr := loadNaturalDropItemTables(sourceDir, true)
-		workspace.Tables = append(workspace.Tables, itemStatuses...)
-		if itemErr != nil {
-			return nil, itemErr
-		}
-		if _, err := resolveNaturalDropItemRewardPool(itemTables); err != nil {
-			return nil, err
-		}
-		workspace.Items, err = buildNaturalDropItemCatalog()
-		if err != nil {
-			return nil, err
-		}
-		workspace.ItemTablesReady = true
-		workspace.ItemRewardTargetZh = "无尽模式 · 锻造师奖励"
-		workspace.ItemRewardTargetEn = "Endless Mode · Forger's Bounty"
+	itemTables, itemStatuses, itemErr := loadNaturalDropItemTables(sourceDir, true, version)
+	workspace.Tables = append(workspace.Tables, itemStatuses...)
+	if itemErr != nil {
+		return nil, itemErr
 	}
+	if _, err := resolveNaturalDropItemRewardPool(itemTables); err != nil {
+		return nil, err
+	}
+	workspace.Items, err = buildNaturalDropItemCatalog()
+	if err != nil {
+		return nil, err
+	}
+	workspace.ItemTablesReady = true
+	workspace.ItemRewardTargetZh = "无尽模式 · 锻造师奖励"
+	workspace.ItemRewardTargetEn = "Endless Mode · Forger's Bounty"
 	if validated == "" {
 		return workspace, nil
 	}
@@ -1029,15 +1033,16 @@ func resolveNaturalDropItemRewardPool(tables *naturalDropItemTables) (uint32, er
 	if tables == nil {
 		return 0, errors.New("通用物品掉落原表为空")
 	}
-	packageCount, err := tableRowCount(tables.EndlessPackages, endlessPackageTableRowSize)
+	packageRowSize, packageKeyOffset := naturalDropEndlessPackageLayout(tables.Version)
+	packageCount, err := tableRowCount(tables.EndlessPackages, packageRowSize)
 	if err != nil {
 		return 0, fmt.Errorf("endlessmode_package.tbl: %w", err)
 	}
 	if packageCount <= naturalDropDefaultPackageIndex {
 		return 0, errors.New("内置锻造师奖励包记录缺失")
 	}
-	packageOffset := 8 + naturalDropDefaultPackageIndex*endlessPackageTableRowSize
-	packageKey := binary.LittleEndian.Uint32(tables.EndlessPackages[packageOffset+64:])
+	packageOffset := 8 + naturalDropDefaultPackageIndex*packageRowSize
+	packageKey := binary.LittleEndian.Uint32(tables.EndlessPackages[packageOffset+packageKeyOffset:])
 	rewardKey := binary.LittleEndian.Uint32(tables.EndlessPackages[packageOffset+68:])
 	if packageKey != naturalDropDefaultPackageKey || rewardKey != naturalDropDefaultRewardKey {
 		return 0, fmt.Errorf("内置锻造师奖励包关系不匹配: package=0x%08X reward=0x%08X", packageKey, rewardKey)
@@ -1105,14 +1110,14 @@ func patchNaturalDropItemTable(tables *naturalDropItemTables, selections []Natur
 		if binary.LittleEndian.Uint32(result[offset+8:]) != pool {
 			continue
 		}
-		if template == nil {
-			template = append([]byte(nil), result[offset:offset+rewardLotTableRowSize]...)
-		}
 		itemHash := binary.LittleEndian.Uint32(result[offset+12:])
 		weaponHash := binary.LittleEndian.Uint32(result[offset+16:])
 		gemHash := binary.LittleEndian.Uint32(result[offset+20:])
 		if itemHash != 0 && itemHash != summonInvalidTypeHash &&
 			weaponHash == summonInvalidTypeHash && gemHash == summonInvalidTypeHash {
+			if template == nil {
+				template = append([]byte(nil), result[offset:offset+rewardLotTableRowSize]...)
+			}
 			existing[itemHash] = offset
 		}
 	}
@@ -1208,17 +1213,37 @@ func patchNaturalDropTables(source *naturalDropTables, selections []NaturalDropS
 	summon := append([]byte(nil), source.Summon...)
 	lot := append([]byte(nil), source.SummonLot...)
 	reward := append([]byte(nil), source.RewardSummonLot...)
-	rows, err := naturalDropSummonRows(summon)
+	rows, err := naturalDropSummonRows(summon, source.Version)
 	if err != nil {
 		return nil, 0, err
 	}
-	_, poolCounts, err := naturalDropRewardPoolCounts(reward)
+	typeCounts, poolCounts, err := naturalDropRewardPoolCounts(reward)
 	if err != nil {
 		return nil, 0, err
 	}
 	occupied := make(map[uint32]bool)
 	for pool := range poolCounts {
 		occupied[pool] = true
+	}
+	lotCount, err := tableRowCount(lot, summonLotRowSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := 0; i < lotCount; i++ {
+		occupied[binary.LittleEndian.Uint32(lot[8+i*summonLotRowSize:])] = true
+	}
+	var verifiedTypes map[uint32]NaturalDropSummonOption
+	if source.Version == naturalDropGame211Version {
+		catalog, catalogErr := buildNaturalDropCatalog(source)
+		if catalogErr != nil {
+			return nil, 0, catalogErr
+		}
+		verifiedTypes = make(map[uint32]NaturalDropSummonOption, len(catalog))
+		for _, item := range catalog {
+			if hash, err := ParseHashHex(item.TypeHash); err == nil {
+				verifiedTypes[hash] = item
+			}
+		}
 	}
 	seenTypes := make(map[uint32]bool)
 	selectedRows := make(map[uint32]naturalDropSummonRow)
@@ -1242,6 +1267,23 @@ func patchNaturalDropTables(source *naturalDropTables, selections []NaturalDropS
 		row, exists := rows[typeHash]
 		if !exists {
 			return nil, 0, fmt.Errorf("召唤石 0x%08X 不在 summon.tbl", typeHash)
+		}
+		if typeCounts[typeHash] == 0 {
+			return nil, 0, fmt.Errorf("召唤石 0x%08X 不在当前版本已核对的奖励池与词条目录中", typeHash)
+		}
+		if verifiedTypes != nil {
+			verified, found := verifiedTypes[typeHash]
+			hasTrait := func(options []NaturalDropTraitOption, hash uint32) bool {
+				for _, option := range options {
+					if optionHash, err := ParseHashHex(option.Hash); err == nil && optionHash == hash {
+						return true
+					}
+				}
+				return false
+			}
+			if !found || !hasTrait(verified.MainTraits, mainHash) || !hasTrait(verified.SubParams, subHash) {
+				return nil, 0, fmt.Errorf("召唤石 0x%08X 或所选词条不在 2.1.1 已核对的目录中", typeHash)
+			}
 		}
 		mainRows, err := naturalDropLotRows(lot, row.SkillPool)
 		if err != nil {
@@ -1305,13 +1347,13 @@ func patchNaturalDropTables(source *naturalDropTables, selections []NaturalDropS
 		}
 		binary.LittleEndian.PutUint32(reward[offset+8:offset+12], weight)
 	}
-	if _, err := tableRowCount(summon, summonTableRowSize); err != nil {
+	if _, err := tableRowCount(summon, naturalDropSummonRowSize(source.Version)); err != nil {
 		return nil, 0, fmt.Errorf("生成后的 summon.tbl: %w", err)
 	}
 	if _, err := tableRowCount(lot, summonLotRowSize); err != nil {
 		return nil, 0, fmt.Errorf("生成后的 summon_lot.tbl: %w", err)
 	}
-	return &naturalDropTables{Summon: summon, SummonLot: lot, RewardSummonLot: reward}, len(affectedPools), nil
+	return &naturalDropTables{Version: source.Version, Summon: summon, SummonLot: lot, RewardSummonLot: reward}, len(affectedPools), nil
 }
 
 func naturalDropRequireStoppedProcesses() error {
@@ -2087,9 +2129,6 @@ func (a *App) deployNaturalDropFilesLocked(request NaturalDropDeployRequest) (*N
 	if err != nil {
 		return nil, err
 	}
-	if err := naturalDropValidateVersionSelections(gameVersion, request); err != nil {
-		return nil, err
-	}
 	gameDir, indexPath, backupPath, manifestPath := naturalDropInstallPaths(gameExePath)
 	releaseLease, err := acquireNaturalDropTransactionLease(gameDir)
 	if err != nil {
@@ -2104,7 +2143,7 @@ func (a *App) deployNaturalDropFilesLocked(request NaturalDropDeployRequest) (*N
 	files := make(map[string][]byte, len(naturalDropSummonTablePaths)+len(naturalDropWrightstoneTablePaths)+len(naturalDropSigilTablePaths)+len(naturalDropItemTablePaths))
 	affectedPools := 0
 	if len(request.Selections) > 0 {
-		source, _, loadErr := loadNaturalDropTables(request.SourceDir, true)
+		source, _, loadErr := loadNaturalDropTables(request.SourceDir, true, gameVersion)
 		if loadErr != nil {
 			return nil, loadErr
 		}
@@ -2148,7 +2187,7 @@ func (a *App) deployNaturalDropFilesLocked(request NaturalDropDeployRequest) (*N
 		files[naturalDropWrightstoneTablePaths[3]] = shared.Gacha
 	}
 	if len(request.Items) > 0 {
-		itemTables, _, loadErr := loadNaturalDropItemTables(request.SourceDir, true)
+		itemTables, _, loadErr := loadNaturalDropItemTables(request.SourceDir, true, gameVersion)
 		if loadErr != nil {
 			return nil, loadErr
 		}
@@ -2264,7 +2303,7 @@ func (a *App) deployNaturalDropFilesLocked(request NaturalDropDeployRequest) (*N
 		GeneratedAt:         time.Now().UTC().Format(time.RFC3339),
 		OriginalIndexSHA:    fileSHA256(baseIndex),
 		DeployedIndexSHA:    fileSHA256(deployedIndex),
-		SourceFiles:         naturalDropSourceFiles(len(selectionCopy) > 0, len(request.Wrightstones) > 0, len(request.Sigils) > 0, len(itemCopy) > 0),
+		SourceFiles:         naturalDropSourceFiles(len(selectionCopy) > 0, len(request.Wrightstones) > 0, len(request.Sigils) > 0, len(itemCopy) > 0, gameVersion),
 		GeneratedFiles:      generated,
 		Selections:          selectionCopy,
 		Sigils:              append([]NaturalDropSigilSelection(nil), request.Sigils...),

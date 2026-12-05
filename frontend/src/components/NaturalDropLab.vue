@@ -55,7 +55,7 @@ const sigilTableReady = computed(() => workspace.value?.sigilTablesReady === tru
 const wrightstoneTableReady = computed(() => workspace.value?.wrightstoneTablesReady === true)
 const itemTableReady = computed(() => workspace.value?.itemTablesReady === true)
 const gameReady = computed(() => Boolean(workspace.value?.indexValid && gameExePath.value))
-const transmarvelOnlyOn211 = computed(() => workspace.value?.gameVersion === '2.1.1')
+const usingGame211Tables = computed(() => workspace.value?.gameVersion === '2.1.1')
 const selectedList = computed(() => Object.entries(selections)
   .filter(([, value]) => value?.enabled)
   .map(([typeHash, value]) => ({ typeHash, mainTrait: value.mainTrait, subParam: value.subParam })))
@@ -187,7 +187,7 @@ function syncDraftDefaults() {
 }
 
 function summonIcon(item) {
-  return summonAssetIcon({ typeHash: item?.typeHash })
+  return summonAssetIcon({ typeHash: item?.iconTypeHash || item?.typeHash })
 }
 
 function traitIcon(item) {
@@ -561,10 +561,9 @@ onBeforeUnmount(() => {
         <span>{{ workspace.indexSummary }}</span>
         <code>{{ workspace.indexPath }}</code>
       </div>
-      <div v-if="transmarvelOnlyOn211" class="ui-notice is-warn">
-        <b>{{ tx('2.1.1 · 仅因子和祝福石炼成', '2.1.1 · Sigil and wrightstone Transmarvel only') }}</b>
-        <span>{{ tx('这五张表与旧版逐字节一致；已用文件副本核对索引生成与回滚，尚未验证游戏内产出。召唤石和普通物品奖励表已更新，不能部署旧表。', 'These five tables are byte-identical to the previous build. Index generation and rollback passed on file copies; in-game results are not yet verified. Changed summon and regular item rewards cannot use the old tables.') }}</span>
-        <span v-if="selectedList.length || selectedItems.length">{{ tx('请先从待部署清单移除召唤石和普通物品。', 'Remove summons and regular items from the pending list first.') }}</span>
+      <div v-if="usingGame211Tables" class="ui-notice is-warn">
+        <b>{{ tx('2.1.1 · 离线掉落和炼成', '2.1.1 · Offline drops and Transmarvel') }}</b>
+        <span>{{ tx('召唤石和普通物品使用 2.1.1 原表，包含本版新增的召唤石和装备加成。只列出能从原表核对的种类和词条。请先退出游戏再部署。', 'Summons and regular items use the original 2.1.1 tables, including the new summon variants and equipment bonuses. Only types and traits verified against those tables are offered. Close the game before deploying.') }}</span>
       </div>
     </section>
 
