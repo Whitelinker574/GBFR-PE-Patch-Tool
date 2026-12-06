@@ -42,9 +42,10 @@ func TestGame211PairedPartyDataLayout(t *testing.T) {
 		name, env, digest string
 		size              int64
 		layout            runtimeGameLayout
+		bagSlot           uintptr // dedicated data-only slot, not an editor profile
 	}{
-		{"steam-2.0.2-control", "GBFR_GAME_EXE_202_CONTROL", runtimePatchLocalGame202SHA256, runtimePatchLocalGame202Size, runtimeGameLayouts[0]},
-		{"steam-2.1.1", "GBFR_GAME_EXE_211_TEST", naturalDropGame211ExecutableSHA, naturalDropGame211ExecutableSize, partyDetector211Layout()},
+		{"steam-2.0.2-control", "GBFR_GAME_EXE_202_CONTROL", runtimePatchLocalGame202SHA256, runtimePatchLocalGame202Size, runtimeGameLayouts[0], runtimeGameLayouts[0].SummonInventoryPtrRVA},
+		{"steam-2.1.1", "GBFR_GAME_EXE_211_TEST", naturalDropGame211ExecutableSHA, naturalDropGame211ExecutableSize, partyDetector211Layout(), summonBag211DataSlot},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := os.Getenv(tc.env)
@@ -86,6 +87,7 @@ func TestGame211PairedPartyDataLayout(t *testing.T) {
 			}{
 				{"party slots", tc.layout.PartySlotTableRVA, 4 * 8}, {"party handles", tc.layout.PartyHandleTableRVA, 4 * runtimePatchPartyHandleStride},
 				{"entity registry pointer", tc.layout.PartyEntityTableRVA, 8}, {"skillboard manager pointer", tc.layout.PartyCharaPowerRVA, 8},
+				{"account summon backpack pointer", tc.bagSlot, 8},
 			}
 			refs := map[uint64]int{}
 			for _, v := range ranges {

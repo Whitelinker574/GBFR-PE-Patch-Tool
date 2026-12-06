@@ -5,6 +5,7 @@ import { summonAssetIcon, traitAssetIcon } from '../gameAssetIcons'
 import { matchText } from '../utils/matchText.js'
 import { nextRuntimeAcquireRequestID, queueRuntimeLeaseRelease, releaseRuntimeLease } from '../runtimeLeaseManager.js'
 import LegalityIndicator from './LegalityIndicator.vue'
+import RuntimeSummonBag from './RuntimeSummonBag.vue'
 
 const emit = defineEmits(['status'])
 const RUNTIME_LEASE_SCOPE = 'summon-editor'
@@ -273,6 +274,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="summon-page ui-page is-wide ui-page-stack">
+    <RuntimeSummonBag />
     <section class="summon-intro ui-card ui-panel">
       <header class="ui-split">
         <div class="intro-copy">
