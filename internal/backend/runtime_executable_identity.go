@@ -13,6 +13,7 @@ import (
 const (
 	runtimeGame203ErrorCode    = "GBFR_RUNTIME_GAME_203"
 	runtimeUnknownExeErrorCode = "GBFR_RUNTIME_UNKNOWN_EXE"
+	runtimeRecognized211Code   = "GBFR_RUNTIME_RECOGNIZED_211"
 )
 
 func queryProcessImagePath(handle windows.Handle) (string, error) {
@@ -53,6 +54,9 @@ func runtimeExecutableDigestForHandle(handle windows.Handle) (string, error) {
 }
 
 func legacyRuntimeExecutableError(featureName, digest string) error {
+	if strings.EqualFold(digest, naturalDropGame211ExecutableSHA) {
+		return fmt.Errorf("[%s] 已识别到 Steam 原版 2.1.1；%s尚未适配此版本，不会连接或写入。离线存档工具仍可使用", runtimeRecognized211Code, featureName)
+	}
 	return fmt.Errorf("[%s] %s仅支持已识别的游戏 2.0.2 / 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 可执行文件；当前游戏版本不会连接或写入", runtimeUnknownExeErrorCode, featureName)
 }
 

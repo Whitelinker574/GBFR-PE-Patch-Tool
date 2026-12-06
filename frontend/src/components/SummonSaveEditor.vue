@@ -34,6 +34,12 @@ function subName(hash) { return options.subParams.find(item => (item.hash >>> 0)
 function typeIcon(hash) { return summonAssetIcon({ typeHash: hash, iconTypeHash: previewType(hash)?.iconTypeHash }) }
 function mainIcon(hash) { return traitAssetIcon({ hash, name: traitName(hash) }) }
 function optionLabel(item) { return `${item.name} · ${hex(item.hash)}` }
+function bonusTableValue(hash, tier) {
+  const bonus = previewSubParam(hash)
+  const value = bonus?.values?.[tier]
+  if (!Number.isFinite(value)) return ''
+  return `+${value}${bonus.unit === 'pct' ? '%' : ''}`
+}
 
 const rulesByType = computed(() => new Map((options.rules || []).map(rule => [Number.parseInt(rule.typeHash, 16) >>> 0, rule])))
 const currentRule = computed(() => rulesByType.value.get(Number(form.typeHash) >>> 0) || null)
@@ -259,7 +265,7 @@ onMounted(async () => {
         <div class="ui-form-grid">
           <label class="ui-field"><span class="ui-field-label">{{ tx('加入新版类型', 'New type') }}</span><select v-model.number="copy.typeHash" class="ui-select" :disabled="copyBusy"><option v-for="item in copy.targets" :key="item.hash" :value="item.hash">{{ item.name }}</option></select></label>
           <label class="ui-field"><span class="ui-field-label">{{ tx('装备加成', 'Equipment bonus') }}</span><select v-model.number="copy.bonusHash" class="ui-select" :disabled="copyBusy"><option v-for="item in copyBonuses" :key="item.hash" :value="item.hash">{{ item.name }}</option></select></label>
-          <label class="ui-field"><span class="ui-field-label">{{ tx('加成档位', 'Bonus tier') }}</span><select v-model.number="copy.tier" class="ui-select" :disabled="copyBusy"><option v-for="tier in [0, 1, 2]" :key="tier" :value="tier">{{ tier + 1 }}</option></select></label>
+          <label class="ui-field"><span class="ui-field-label">{{ tx('加成档位 · 原表数值', 'Bonus tier · table value') }}</span><select v-model.number="copy.tier" class="ui-select" :disabled="copyBusy"><option v-for="tier in [0, 1, 2]" :key="tier" :value="tier">{{ tier + 1 }} · {{ bonusTableValue(copy.bonusHash, tier) }}</option></select></label>
         </div>
         <div class="ui-split">
           <p class="ui-hint">{{ tx('副本保存到临时目录。已支持文件回读，尚未验证游戏载入。', 'The copy goes to a temporary folder. File readback is supported; in-game loading has not been verified.') }}</p>
@@ -284,10 +290,10 @@ onMounted(async () => {
 
       <section v-if="previewOnly" class="ui-card ui-panel editor">
         <div class="ui-split"><h3 class="ui-section-title">{{ typeName(selected.state.typeHash) }} · #{{ selected.slotId }}</h3><span class="ui-tag is-warning">{{ tx('仅预览', 'Preview only') }}</span></div>
-        <p class="ui-section-copy">{{ tx('名称已由 2.1.1 原表核对。以下是存档原值，不换算效果，也不改写记录。', 'Names are verified against the 2.1.1 tables. These are the raw save values; effects are not calculated and the record is not rewritten.') }}</p>
+        <p class="ui-section-copy">{{ tx('名称与可识别档位的数值来自 2.1.1 原表，仅供查看，不是实战面板，也不会改写记录。', 'Names and recognized tier values come from the 2.1.1 tables. This is a preview, not a combat stat calculation, and does not modify the record.') }}</p>
         <div class="ui-form-grid">
           <div class="ui-field"><span class="ui-field-label">{{ tx('主加护', 'Main trait') }}</span><span>{{ traitName(selected.state.mainTraitHash) }} · Lv{{ selected.state.mainTraitLevel }}</span></div>
-          <div class="ui-field"><span class="ui-field-label">{{ tx('装备加成与原始档位', 'Equipment bonus and raw tier') }}</span><span>{{ subName(selected.state.subParamHash) }} · {{ selected.state.subParamLevel }}</span></div>
+          <div class="ui-field"><span class="ui-field-label">{{ tx('装备加成与原始档位', 'Equipment bonus and raw tier') }}</span><span>{{ subName(selected.state.subParamHash) }} · {{ selected.state.subParamLevel }}</span><small v-if="previewType(selected.state.typeHash) && bonusTableValue(selected.state.subParamHash, selected.state.subParamLevel)">{{ tx('原表数值', 'Table value') }}：{{ bonusTableValue(selected.state.subParamHash, selected.state.subParamLevel) }}</small></div>
           <div class="ui-field"><span class="ui-field-label">{{ tx('种类哈希', 'Type hash') }}</span><code>{{ hex(selected.state.typeHash) }}</code></div>
         </div>
       </section>

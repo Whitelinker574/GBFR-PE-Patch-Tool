@@ -1,4 +1,4 @@
-const compatibilityCode = /^\[(GBFR_RUNTIME_UNKNOWN_EXE)\]\s*/u
+const compatibilityCode = /^\[(GBFR_RUNTIME_UNKNOWN_EXE|GBFR_RUNTIME_RECOGNIZED_211)\]\s*/u
 const legacyUnknownBuildBoundary = /^(.*?)仅支持已识别的游戏 2\.0\.2 \/ 2\.0\.3(?: \/ 2\.0\.4)?(?: \/ 2\.0\.5)?(?: \/ 2\.0\.6)? 可执行文件；当前游戏版本不会连接或写入$/u
 
 function featureLabel(value) {
@@ -11,6 +11,11 @@ export function translateRuntimeCompatibilityError(value, locale = 'zh') {
   const source = String(value ?? '').replace(/^Error:\s*/iu, '')
   const coded = source.match(compatibilityCode)
   const display = source.replace(compatibilityCode, '')
+  if (coded?.[1] === 'GBFR_RUNTIME_RECOGNIZED_211') {
+    return locale === 'en'
+      ? 'Detected the original Steam game 2.1.1. This live feature is not connected and did not modify the game. Offline save tools are still available.'
+      : '已识别到 Steam 原版 2.1.1。此实时功能尚未适配，未连接，也没有写入游戏。仍可使用离线存档工具。'
+  }
   if (locale !== 'en') {
     return coded
       ? '未识别到已验证的游戏 EXE，实时功能未连接，也没有写入游戏。目前验证范围为 2.0.2–2.0.6 的 Steam 原版。可单独打开离线存档工具；新版存档请先用副本核对。'

@@ -2,9 +2,48 @@ package backend
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestSummon211BonusPreviewReturnsOriginalTableValues(t *testing.T) {
+	wire, err := json.Marshal(NewSummonSaveGen().GetPreviewLabels().SubParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []struct {
+		Hash   uint32     `json:"hash"`
+		Values [3]float64 `json:"values"`
+		Unit   string     `json:"unit"`
+	}
+	if err := json.Unmarshal(wire, &entries); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 11 {
+		t.Fatalf("got %d bonus types, want 11", len(entries))
+	}
+	for _, entry := range entries {
+		if entry.Unit != "flat" && entry.Unit != "pct" || entry.Values[0] <= 0 ||
+			entry.Values[0] >= entry.Values[1] || entry.Values[1] >= entry.Values[2] {
+			t.Fatalf("missing or invalid natural bonus curve: %+v", entry)
+		}
+		switch entry.Hash {
+		case 0x1C02614A:
+			if entry.Unit != "flat" || entry.Values != [3]float64{3000, 3500, 4000} {
+				t.Fatalf("unexpected attack preview: %+v", entry)
+			}
+		case 0x60684F1B:
+			if entry.Unit != "flat" || entry.Values != [3]float64{20, 21, 22} {
+				t.Fatalf("stun display scale not applied: %+v", entry)
+			}
+		case 0x36A671FF:
+			if entry.Unit != "pct" || entry.Values != [3]float64{100, 110, 120} {
+				t.Fatalf("damage cap must not become flat attack: %+v", entry)
+			}
+		}
+	}
+}
 
 func TestNewSummon211LabelKeepsRawSaveIdentity(t *testing.T) {
 	const typeHash = 0x3F572A17

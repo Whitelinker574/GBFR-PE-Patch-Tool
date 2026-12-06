@@ -45,6 +45,28 @@ var naturalDropNewSummonBonuses211 = map[uint32][2]string{
 	0x61D16DE9: {"HP回复上限", "Healing Cap Up"},
 }
 
+type summon211PreviewEffect struct {
+	values [3]float64
+	unit   string
+}
+
+// Display only: summon_base_param.tbl values with its +56 display scale,
+// restricted to the three original summon_curve.tbl indices in pool 379BF87A.
+// These values do not enter the write catalog, optimizer or runtime.
+var summon211PreviewEffects = map[uint32]summon211PreviewEffect{
+	0x1C02614A: {[3]float64{3000, 3500, 4000}, "flat"},
+	0xFE898CD5: {[3]float64{30, 35, 40}, "pct"},
+	0x60684F1B: {[3]float64{20, 21, 22}, "flat"},
+	0x31AE119A: {[3]float64{30, 35, 40}, "pct"},
+	0x61D46BE4: {[3]float64{30, 35, 40}, "pct"},
+	0x6851EBAE: {[3]float64{100, 110, 120}, "pct"},
+	0x36A671FF: {[3]float64{100, 110, 120}, "pct"},
+	0xD59642C4: {[3]float64{100, 110, 120}, "pct"},
+	0x9EEADC57: {[3]float64{100, 110, 120}, "pct"},
+	0x2C0785CC: {[3]float64{5000, 5500, 6000}, "flat"},
+	0x61D16DE9: {[3]float64{75, 80, 85}, "pct"},
+}
+
 func summon211TypeLabel(hash uint32) (summonType211Label, bool) {
 	for _, label := range naturalDropNewSummons211 {
 		if label.Hash == hash {

@@ -26,3 +26,11 @@ test('an unknown executable points to the official build and keeps offline editi
   assert.match(translateRuntimeCompatibilityError(error, 'zh'), /2\.0\.2–2\.0\.6 的 Steam 原版.*离线存档.*先用副本/u)
   assert.match(translateRuntimeCompatibilityError(error, 'en'), /original Steam.*Offline save/u)
 })
+
+test('a recognized original 2.1.1 build is distinguished from an unknown executable', () => {
+  const error = 'Error: [GBFR_RUNTIME_RECOGNIZED_211] 已识别到 Steam 原版 2.1.1'
+  assert.match(translateRuntimeCompatibilityError(error, 'zh'), /Steam 原版 2\.1\.1.*未连接.*离线/)
+  const english = translateRuntimeCompatibilityError(error, 'en')
+  assert.match(english, /original Steam.*2\.1\.1.*not connected.*Offline/)
+  assert.doesNotMatch(english, /[\u3400-\u9fff]/u)
+})

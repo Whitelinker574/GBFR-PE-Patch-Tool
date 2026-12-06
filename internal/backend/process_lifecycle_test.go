@@ -214,6 +214,18 @@ func TestLegacyRuntimeExecutableErrorRejectsUnknownBuild(t *testing.T) {
 	}
 }
 
+func TestOriginalGame211IsIdentifiedWithoutGrantingRuntimeAccess(t *testing.T) {
+	digest := strings.ToLower(naturalDropGame211ExecutableSHA)
+	message := legacyRuntimeExecutableError("实时功能", digest).Error()
+	if isSupportedRuntimeExecutableDigest(digest) {
+		t.Fatal("offline file evidence granted live runtime access")
+	}
+	if !strings.HasPrefix(message, "[GBFR_RUNTIME_RECOGNIZED_211]") ||
+		!strings.Contains(message, "Steam 原版 2.1.1") || !strings.Contains(message, "不会连接或写入") {
+		t.Fatalf("known original build is misreported: %q", message)
+	}
+}
+
 func TestSharedRuntimeAttachVerifiesExecutableBeforePublishingConnection(t *testing.T) {
 	helper := functionBodyInFile(t, "app.go", "openVerifiedLegacyRuntimeProcess")
 	if helper == nil {

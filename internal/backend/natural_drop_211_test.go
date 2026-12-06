@@ -4,11 +4,69 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestNaturalDrop211BonusPreviewMatchesInstalledTables(t *testing.T) {
+	root := os.Getenv("GBFR_TABLES_211_TEST")
+	if root == "" {
+		t.Skip("set GBFR_TABLES_211_TEST to verified original extracted tables")
+	}
+	readTable := func(name, expected string, stride int) []byte {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if digest, err := hashFileSHA256(path); err != nil || digest != expected {
+			t.Fatalf("%s is not the verified original 2.1.1 table: %s / %v", name, digest, err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || len(data) < 8 || len(data) != 8+stride*int(binary.LittleEndian.Uint32(data)) {
+			t.Fatalf("%s table shape mismatch: %v", name, err)
+		}
+		return data
+	}
+	curves := readTable("summon_curve.tbl", "125A87ADC7CE74B42BBE5BFD0D87A1ADD4D95650F542A0503B81311D0CE62559", 12)
+	var rawTiers []uint32
+	for i := 8; i < len(curves); i += 12 {
+		if binary.LittleEndian.Uint32(curves[i:]) == 0x9AFF0D87 {
+			rawTiers = append(rawTiers, binary.LittleEndian.Uint32(curves[i+4:]))
+		}
+	}
+	if len(rawTiers) != 3 || rawTiers[0] != 0 || rawTiers[1] != 1 || rawTiers[2] != 2 {
+		t.Fatalf("natural 2.1.1 tier indexes differ: %v", rawTiers)
+	}
+	params := readTable("summon_base_param.tbl", "1366304CCF77256F8F0BCDAB588847609F80A961104AB4363DE40D9CA3FEAC68", 64)
+	seen := map[uint32]bool{}
+	for i := 8; i < len(params); i += 64 {
+		row := params[i : i+64]
+		hash := binary.LittleEndian.Uint32(row[40:])
+		effect, ok := summon211PreviewEffects[hash]
+		if !ok {
+			continue
+		}
+		scale := float64(binary.LittleEndian.Uint32(row[56:]))
+		unit := "flat"
+		if binary.LittleEndian.Uint32(row[60:]) == 1 {
+			unit = "pct"
+		}
+		if effect.unit != unit {
+			t.Fatalf("%08X: unit %q differs from original %q", hash, effect.unit, unit)
+		}
+		for _, index := range rawTiers {
+			expected := float64(math.Float32frombits(binary.LittleEndian.Uint32(row[index*4:]))) * scale
+			if math.Abs(effect.values[index]-expected) >= 0.0001 {
+				t.Fatalf("%08X: tier %d has %g, expected %g", hash, index, effect.values[index], expected)
+			}
+		}
+		seen[hash] = true
+	}
+	if len(seen) != len(naturalDropNewSummonBonuses211) {
+		t.Fatalf("found %d of %d bonus rows", len(seen), len(naturalDropNewSummonBonuses211))
+	}
+}
 
 func TestNaturalDrop211BundleUsesExactTablesAndPreservesNewRewards(t *testing.T) {
 	if isSupportedRuntimeExecutableDigest(naturalDropGame211ExecutableSHA) {

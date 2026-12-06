@@ -18,9 +18,11 @@ type SummonSaveInfo struct {
 }
 
 type SummonPreviewLabel struct {
-	Hash         uint32 `json:"hash"`
-	Name         string `json:"name"`
-	IconTypeHash uint32 `json:"iconTypeHash,omitempty"`
+	Hash         uint32    `json:"hash"`
+	Name         string    `json:"name"`
+	IconTypeHash uint32    `json:"iconTypeHash,omitempty"`
+	Values       []float64 `json:"values,omitempty"`
+	Unit         string    `json:"unit,omitempty"`
 }
 
 type SummonSavePreviewLabels struct {
@@ -67,9 +69,14 @@ func (sg *SummonSaveGen) GetPreviewLabels() SummonSavePreviewLabels {
 		})
 	}
 	for hash, names := range naturalDropNewSummonBonuses211 {
-		result.SubParams = append(result.SubParams, SummonPreviewLabel{
+		label := SummonPreviewLabel{
 			Hash: hash, Name: summon211LocalizedLabel(names[0], names[1]),
-		})
+		}
+		if effect, ok := summon211PreviewEffects[hash]; ok {
+			label.Values = effect.values[:]
+			label.Unit = effect.unit
+		}
+		result.SubParams = append(result.SubParams, label)
 	}
 	sort.Slice(result.SubParams, func(i, j int) bool { return result.SubParams[i].Hash < result.SubParams[j].Hash })
 	return result
