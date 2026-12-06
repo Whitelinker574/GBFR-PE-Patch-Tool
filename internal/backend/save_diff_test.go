@@ -94,6 +94,122 @@ func TestSaveSlotFormatPreservesMissingAndRecordedZero(t *testing.T) {
 	}
 }
 
+// Exercise the same two public entry points as the loadout and diff pages.
+// The fixture is only read. Both sides of the transfer live in a temporary directory.
+func TestGame211OvermasteryLoadoutAndDiffRoundTrip(t *testing.T) {
+	fixture := os.Getenv("GBFR_ROLE_SAVE_211_QA")
+	if fixture == "" {
+		t.Skip("requires a game-written 2.1.1 save copy")
+	}
+	src, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp := t.TempDir()
+	t.Setenv("APPDATA", temp)
+	left, right := filepath.Join(temp, "left.dat"), filepath.Join(temp, "right.dat")
+	if err = os.WriteFile(left, src, 0600); err != nil {
+		t.Fatal(err)
+	}
+	group, loadout := isolatedIoLoadout(t, left)
+	app := NewApp()
+	stats, err := app.LoadoutStatContext(left, group.CharaHash)
+	if err != nil || len(stats.OverLimit) != 4 {
+		t.Fatalf("four recorded tiers required: %v", err)
+	}
+	var slots []LoadoutShareOverLimit
+	for _, v := range stats.OverLimit {
+		slots = append(slots, LoadoutShareOverLimit{Index: v.Index, AttributeHash: v.AttributeHash, Level: v.Level%10 + 1})
+	}
+	factors, skills, mastery := loadoutVectors(loadout)
+	_, err = app.LoadoutApplyWithResources(left, right, LoadoutApplyRequest{
+		Changes:       []LoadoutWrite{{UnitID: loadout.UnitID, ExpectCharaHash: group.CharaHash, Op: "write", Name: loadout.Name, WeaponSlotID: loadout.WeaponSlotID, SigilSlotIDs: factors, SkillHashes: skills, MasteryHashes: mastery}},
+		ImportPayload: &LoadoutImportApplyPayload{ApplyOverLimit: true, OverLimit: slots},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(path string) {
+		t.Helper()
+		reopened, e := app.LoadoutStatContext(path, group.CharaHash)
+		if e != nil || len(reopened.OverLimit) != 4 {
+			t.Fatalf("could not read all four slots: %v", e)
+		}
+		for i, v := range reopened.OverLimit {
+			if v.Index != slots[i].Index || v.AttributeHash != slots[i].AttributeHash || v.Level != slots[i].Level {
+				t.Fatalf("slot mismatch: %+v vs %+v", v, slots[i])
+			}
+		}
+	}
+	check(right)
+	rightDigest := isolatedSaveDigest(t, right)
+	summary, err := app.OpenSaveDiff(left, right)
+	if err != nil || summary.LeftFormat.Serialization == nil || *summary.LeftFormat.Serialization != 33 {
+		t.Fatalf("open format-33 pair: %v", err)
+	}
+	page, err := app.SaveDiffPage(0, 200, "", "different", "all", "all", "all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, e := range page.Items {
+		if e.IDType != 1607 {
+			continue
+		}
+		if !e.CopySupported || e.LeftEntity.Confidence != "known" || e.LeftEntity.NameZh != group.CharaName {
+			t.Fatalf("unresolved overmastery slot: %d / %+v / %s", e.UnitID, e.LeftEntity, e.CopyBlockReason)
+		}
+		keys = append(keys, e.Key)
+	}
+	if len(keys) != 4 {
+		t.Fatalf("want four independently transferable tiers, got %d", len(keys))
+	}
+	result, err := app.ApplySaveDiffTransfers(SaveDiffTransferRequest{TargetSide: "left", Keys: keys})
+	if err != nil || result.Applied != 4 || result.Verified != 4 {
+		t.Fatalf("transfer: %+v, %v", result, err)
+	}
+	check(left)
+	if isolatedSaveDigest(t, result.BackupPath) != sha256.Sum256(src) || isolatedSaveDigest(t, fixture) != sha256.Sum256(src) || isolatedSaveDigest(t, right) != rightDigest {
+		t.Fatal("original, backup or source mismatch")
+	}
+	require211OpaqueSummonsPreserved(t, fixture, left)
+}
+
+func TestOvermasteryDiffRejectsWrongOwnerAttributeOrTier(t *testing.T) {
+	const unit = 10004000
+	makeSave := func(ch, hash uint32, levels ...int32) *SaveGameFile {
+		return &SaveGameFile{SlotData: &SaveDataBinary{
+			UIntTable: []UIntSaveDataUnit{{IDType: SaveID_CharacterID, UnitID: 10004, ValueData: []uint32{ch}}, {IDType: 1606, UnitID: unit, ValueData: []uint32{hash}}},
+			IntTable:  []IntSaveDataUnit{{IDType: 1607, UnitID: unit, ValueData: levels}},
+		}}
+	}
+	const io, other, attr, alt = 0x4D0A60C3, 0xBDEF7181, 0x52A207B5, 0x54929589
+	for _, tc := range []struct {
+		name        string
+		left, right *SaveGameFile
+		want        bool
+	}{
+		{"same", makeSave(io, attr, 1), makeSave(io, attr, 512), true},
+		{"other-character", makeSave(io, attr, 1), makeSave(other, attr, 2), false},
+		{"other-attribute", makeSave(io, attr, 1), makeSave(io, alt, 2), false},
+		{"unknown", makeSave(io, 0, 1), makeSave(io, 0, 2), false},
+		{"two-bits", makeSave(io, attr, 1), makeSave(io, attr, 3), false},
+		{"not-scalar", makeSave(io, attr, 1, 1), makeSave(io, attr, 2, 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, e := range buildSaveDiffSession("left", "right", tc.left, tc.right).entries {
+				if e.IDType == 1607 {
+					if e.CopySupported != tc.want {
+						t.Fatalf("copy=%v, want %v: %+v", e.CopySupported, tc.want, e)
+					}
+					return
+				}
+			}
+			t.Fatal("missing tier")
+		})
+	}
+}
+
 func TestSaveDiffFormatsAreIndependentAndCannotBeAppliedAsValueTransfers(t *testing.T) {
 	makeSlot := func(v uint16) *SaveGameFile {
 		return &SaveGameFile{SlotData: &SaveDataBinary{VersionMaybe: 1,

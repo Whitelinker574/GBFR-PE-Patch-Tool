@@ -563,15 +563,15 @@ const navigation = computed(() => [
 const compatibilityCopy = computed(() => language.value === 'zh' ? {
   manualFile: '可在游戏文件维护页手动选择',
   baseline: '适配基线',
-  baselineVersion: '游戏 2.0.6（静态与运行时）',
-    baselineSummary: '2,120 份 system/table 中仅 1 份变化；11 张掉落部署输入表逐字节不变。',
-  baselineBoundary: '2.0.6 修正五种因子的鉴定等级，实时编辑与补丁入口已逐项核对；OD 倍率补齐两条独立的内联路径。',
+  baselineVersion: '游戏 2.1.1（离线与实时只读）',
+  baselineSummary: '可编辑离线存档，也可单独读取已载入角色的配装与钱包。只读工具不需要开启实时编辑连接。',
+  baselineBoundary: '旧版实时编辑与补丁的历史验证不代表 2.1.1 已可写。',
   featureKicker: '功能适配',
   featureTitle: '当前实现与验证边界',
   featureHint: '只展示能由代码、测试与锁定游戏数据证明的状态。',
   resourceKicker: '资源适配',
   resourceTitle: '官方图标映射',
-  resourceHint: '2.0.6 未修改角色、因子、祝福、召唤石、武器和图标相关表；缺口继续保持显式。',
+  resourceHint: '图标覆盖数是素材清单，不代表已验证游戏内效果。',
   scope: '范围',
   status: '状态',
   evidence: '证据与边界',
@@ -583,15 +583,15 @@ const compatibilityCopy = computed(() => language.value === 'zh' ? {
 } : {
   manualFile: 'Select it manually on the Game File Maintenance page',
   baseline: 'Compatibility Baseline',
-  baselineVersion: 'Game 2.0.6 (static and runtime)',
-    baselineSummary: 'Only 1 of 2,120 system/table files changed; all 11 drop-deployment input tables are byte-identical.',
-  baselineBoundary: 'Game 2.0.6 corrects appraisal levels for five sigils. Live editing and patch entries were checked individually, including both independent inline Overdrive paths.',
+  baselineVersion: 'Game 2.1.1 (offline and live read-only)',
+  baselineSummary: 'Edit saves offline or read the loaded character and wallet. Read-only tools do not require an editing connection.',
+  baselineBoundary: 'Earlier live-edit and patch checks do not establish write support on 2.1.1.',
   featureKicker: 'Feature Compatibility',
   featureTitle: 'Current implementation and validation boundary',
   featureHint: 'Only states supported by code, tests, and locked game data are shown.',
   resourceKicker: 'Asset Compatibility',
   resourceTitle: 'Official icon mapping',
-  resourceHint: 'Game 2.0.6 does not change the character, sigil, wrightstone, summon, weapon, or icon tables; existing gaps remain explicit.',
+  resourceHint: 'Icon counts describe the bundled assets, not verified in-game effects.',
   scope: 'Scope',
   status: 'Status',
   evidence: 'Evidence and boundary',
@@ -603,8 +603,9 @@ const compatibilityCopy = computed(() => language.value === 'zh' ? {
 })
 
 const compatibilityRows = computed(() => language.value === 'zh' ? [
-  { scope: '游戏 2.1.1 更新', status: '离线表与既有存档字段已核对', tone: 'flow', detail: '掉落和炼成规则使用 2.1.1 原表，副本通过部署和恢复。配装、已有召唤石、角色强化及命运篇章字段等已在 2.1.1 实档副本通过写入与回读；尚未验证新增召唤石实例或游戏内效果，不连接 2.1.1 进程。' },
-  { scope: '游戏 2.0.6 静态数据', status: '已核对', tone: 'ok', detail: '重新解包 2,120 份 system/table：仅 item_junk_appear_rate 的五条鉴定等级改变；角色、因子、祝福、召唤石、武器和图标表保持不变' },
+  { scope: '2.1.1 只读', status: '已实机读取', tone: 'ok', detail: '可读取队伍配装、本机角色面板与专精、召唤石背包、金币和 MSP。队友需先入队；未抓到的槽不会用本机数据填充。' },
+  { scope: '2.1.1 离线', status: '存档副本已回读', tone: 'ok', detail: '武器、因子、祝福石、已有召唤石、上限突破和配装可在副本编辑。新增召唤石的实验导出通过文件回读，尚未验证新实例的游戏内效果。' },
+  { historyStart: true, scope: '游戏 2.0.6 静态数据', status: '已核对', tone: 'ok', detail: '重新解包 2,120 份 system/table：仅 item_junk_appear_rate 的五条鉴定等级改变；角色、因子、祝福、召唤石、武器和图标表保持不变' },
   { scope: '静态与离线流程', status: '数据已核对', tone: 'ok', detail: 'MSP 自然上限保持 9,999,999；配装、短码、二维码、分享图与 Logs 数据无需重建' },
   { scope: '游戏 2.0.6 实时功能', status: '已迁移 · 实验边界', tone: 'flow', detail: '共享连接入口识别 2.0.2–2.0.6；83 个目录站点和 36 条内置 DLL AOB 在本机 2.0.6 EXE 中逐项唯一核对' },
   { scope: '天然掉落 data.i 部署', status: '2.0.6 可部署', tone: 'flow', detail: '11 张实际写入表与旧基线逐字节一致；2.0.6 EXE 和新 data.i 索引身份已加入事务、原子替换与恢复校验' },
@@ -620,8 +621,9 @@ const compatibilityRows = computed(() => language.value === 'zh' ? [
   { scope: '当前维护增量', status: '2 / 2 已验证', tone: 'ok', detail: '称号搜索支持拼音；连续挑战使用唯一特征码、三字节补丁与写后回读' },
   { scope: '游戏原文件验证', status: '2.0.6 检查通过', tone: 'flow', detail: '已核对本机 2.0.6 的签名、地址与原指令；此次未执行任务内实机测试，镜头、音频和跨场景表现继续通过游玩反馈跟进' },
 ] : [
-  { scope: 'Game 2.1.1 update', status: 'Offline tables and existing save fields verified', tone: 'flow', detail: 'Drop and Transmarvel deployment passed on copies using original 2.1.1 tables. Loadouts, existing summons, character enhancements, and Fate fields passed write and readback on a game-written 2.1.1 copy. New summon instances and in-game effects are not verified; the tool does not attach to the 2.1.1 process.' },
-  { scope: 'Game 2.0.6 static data', status: 'Verified', tone: 'ok', detail: 'A fresh extraction of 2,120 system/table files found only five appraisal-level changes in item_junk_appear_rate. Character, sigil, wrightstone, summon, weapon, and icon tables are unchanged' },
+  { scope: '2.1.1 read-only', status: 'Read in game', tone: 'ok', detail: 'Read party loadouts, the local character panel and mastery, summon inventory, rupies and MSP. Teammates must join first; missing slots are not filled with local data.' },
+  { scope: '2.1.1 offline', status: 'Reopened save copies', tone: 'ok', detail: 'Edit weapons, sigils, wrightstones, owned summons, overmastery and loadouts on copies. Experimental new-summon exports pass file readback; their in-game effects are not verified.' },
+  { historyStart: true, scope: 'Game 2.0.6 static data', status: 'Verified', tone: 'ok', detail: 'A fresh extraction of 2,120 system/table files found only five appraisal-level changes in item_junk_appear_rate. Character, sigil, wrightstone, summon, weapon, and icon tables are unchanged' },
   { scope: 'Static and offline flows', status: 'Data verified', tone: 'ok', detail: 'The natural MSP cap remains 9,999,999; loadouts, short codes, QR, share images, and Logs need no catalog rebuild' },
   { scope: 'Game 2.0.6 live features', status: 'Migrated · experimental boundary', tone: 'flow', detail: 'The shared attach boundary recognizes 2.0.2–2.0.6. All 83 catalog sites and 36 integrated-DLL AOBs were individually checked against the local 2.0.6 executable' },
   { scope: 'Natural-drop data.i deployment', status: 'Deployable on 2.0.6', tone: 'flow', detail: 'All 11 tables actually written by this feature are byte-identical. The 2.0.6 executable and new data.i index identity are covered by journaling, atomic replacement, and restoration checks' },
@@ -963,7 +965,7 @@ function showStatus(message, type) {
       <div class="titlebar-brand">
         <span class="brand-glyph">✦</span>
         <span class="titlebar-title">碧蓝幻想：Relink 空域工坊</span>
-        <span class="build-chip">GAME 2.0.6</span>
+        <span class="build-chip">GAME 2.1.1</span>
         <span class="build-chip release-build">{{ updateInfo.currentVersion }}</span>
       </div>
       <div v-if="naturalDropRecovery.blocked || showCTFeatureStatus || activeRuntimeCompanions.length" class="titlebar-runtime-sessions" style="--wails-draggable:no-drag">
@@ -1050,7 +1052,7 @@ function showStatus(message, type) {
           <div class="sidebar-mascot-say"><b>{{ currentMeta.speaker }}</b><p>{{ currentMeta.note }}</p></div>
         </div>
         <div class="sidebar-foot">
-          <div class="target-row"><span class="target-dot"></span><div><strong>{{ language === 'en' ? 'Current Compatibility' : '当前适配版本' }}</strong><small>{{ language === 'en' ? 'Live: 2.0.6 · 2.1.1 partial file support' : '实时：2.0.6 · 2.1.1 部分文件适配' }}</small></div></div>
+          <div class="target-row"><span class="target-dot"></span><div><strong>{{ language === 'en' ? 'Current Compatibility' : '当前适配版本' }}</strong><small>{{ language === 'en' ? '2.1.1 · Offline + read-only' : '2.1.1 · 离线编辑与实时只读' }}</small></div></div>
           <a href="https://github.com/Whitelinker574/GBFR-PE-Patch-Tool" target="_blank" rel="noreferrer">项目仓库 ↗</a>
         </div>
       </aside>
@@ -1190,7 +1192,10 @@ function showStatus(message, type) {
                 <div class="compat-heading"><div><span>{{ compatibilityCopy.featureKicker }}</span><h2>{{ compatibilityCopy.featureTitle }}</h2></div><p>{{ compatibilityCopy.featureHint }}</p></div>
                 <div class="matrix">
                   <div class="matrix-row head"><span>{{ compatibilityCopy.scope }}</span><span>{{ compatibilityCopy.status }}</span><span>{{ compatibilityCopy.evidence }}</span></div>
-                  <div v-for="row in compatibilityRows" :key="row.scope" class="matrix-row"><span>{{ row.scope }}</span><b :class="row.tone">{{ row.status }}</b><span>{{ row.detail }}</span></div>
+                  <template v-for="row in compatibilityRows" :key="row.scope">
+                    <div v-if="row.historyStart" class="matrix-row head"><span>{{ language === 'en' ? 'Earlier builds' : '旧版本记录' }}</span><span></span><span>{{ language === 'en' ? 'Historical coverage, not 2.1.1 verification' : '以下是旧版核对结果，不计入 2.1.1 验收' }}</span></div>
+                    <div class="matrix-row"><span>{{ row.scope }}</span><b :class="row.tone">{{ row.status }}</b><span>{{ row.detail }}</span></div>
+                  </template>
                 </div>
               </section>
 

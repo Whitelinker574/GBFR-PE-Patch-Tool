@@ -55,7 +55,7 @@ func runtimeExecutableDigestForHandle(handle windows.Handle) (string, error) {
 
 func legacyRuntimeExecutableError(featureName, digest string) error {
 	if strings.EqualFold(digest, naturalDropGame211ExecutableSHA) {
-		return fmt.Errorf("[%s] 已识别到 Steam 原版 2.1.1；%s尚未适配此版本，不会连接或写入。离线存档工具仍可使用", runtimeRecognized211Code, featureName)
+		return fmt.Errorf("[%s] 已识别到 Steam 原版 2.1.1；%s的此项操作不会连接或写入；独立只读入口和离线存档编辑不受影响。", runtimeRecognized211Code, featureName)
 	}
 	return fmt.Errorf("[%s] %s仅支持已识别的游戏 2.0.2 / 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 可执行文件；当前游戏版本不会连接或写入", runtimeUnknownExeErrorCode, featureName)
 }

@@ -1685,8 +1685,8 @@ async function apply() {
             </div>
           </div>
           <div class="runtime-read-row">
-            <small v-if="statPanelMode === 'runtime' && runtimePanelStats">2.0.2 游戏已计算对象 · {{ runtimePanelLive ? '每 0.9 秒稳定回读' : '当前游戏内已应用配装' }}</small>
-            <small v-else>离线草稿近似值仅用于比较；连接后从游戏读取并持续刷新真实面板</small>
+            <small v-if="statPanelMode === 'runtime' && runtimePanelStats"><span v-if="runtimePanelStats.gameVersion">GAME {{ runtimePanelStats.gameVersion }} · </span><span>{{ runtimePanelLive ? '每 0.9 秒稳定回读' : '当前游戏内已应用配装' }}</span></small>
+            <small v-else>草稿数值是估算。要查看游戏面板，请在游戏中切到这个角色，然后点击右侧按钮。</small>
             <button type="button" :class="{ active: runtimePanelLive }" :disabled="runtimePanelLoading && !runtimePanelLive" @click="toggleRuntimePanelLive">{{ runtimePanelLive ? '停止实时跟随' : (runtimePanelLoading ? '连接中…' : '连接并实时跟随') }}</button>
           </div>
           <small v-if="runtimePanelError" class="runtime-read-error" role="alert">{{ runtimePanelError }}</small>

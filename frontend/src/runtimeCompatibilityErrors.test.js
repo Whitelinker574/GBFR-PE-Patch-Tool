@@ -31,6 +31,8 @@ test('a recognized original 2.1.1 build is distinguished from an unknown executa
   const error = 'Error: [GBFR_RUNTIME_RECOGNIZED_211] 已识别到 Steam 原版 2.1.1'
   assert.match(translateRuntimeCompatibilityError(error, 'zh'), /Steam 原版 2\.1\.1.*未连接.*离线/)
   const english = translateRuntimeCompatibilityError(error, 'en')
+  assert.match(translateRuntimeCompatibilityError(error, 'zh'), /此操作未连接.*只读.*金币.*离线/u)
+  assert.match(english, /operation.*not connected.*read-only.*rupies.*Offline/i)
   assert.match(english, /original Steam.*2\.1\.1.*not connected.*Offline/)
   assert.doesNotMatch(english, /[\u3400-\u9fff]/u)
 })

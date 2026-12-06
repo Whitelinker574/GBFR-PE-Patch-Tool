@@ -258,6 +258,23 @@ func saveDiffEntityFor(index *saveDiffEntityIndex, entry *SaveDiffEntry, values 
 	case "system", "currency", "title", "unlock":
 		return SaveDiffEntity{Kind: "save", Key: "save:global", NameZh: "当前存档", NameEn: "Current Save", Confidence: "known"}
 	case "character":
+		if entry.Section == "slotData" && (entry.IDType == 1606 || entry.IDType == 1607) {
+			// These store per-slot records, not per-character records.
+			if entry.UnitID < 10000000 || (entry.UnitID-10000000)%1000 >= 4 {
+				return SaveDiffEntity{}
+			}
+			position := (entry.UnitID - 10000000) % 1000
+			owner := saveDiffCharacterForUnit(index, entry.Section, 10000+(entry.UnitID-10000000)/1000)
+			attribute, ok := index.scalar(entry.Section, 1606, entry.UnitID)
+			if _, known := overLimitCatalog[attribute]; !known || !ok || owner.Confidence != "known" {
+				owner.Confidence = "unknown"
+				return owner
+			}
+			owner.Key = fmt.Sprintf("%s:overmastery:%d:%08X", owner.Key, position, attribute)
+			owner.DetailZh = fmt.Sprintf("上限突破 · 槽 %d", position+1)
+			owner.DetailEn = fmt.Sprintf("Overmastery · slot %d", position+1)
+			return owner
+		}
 		if entry.IDType == SaveID_FavoriteChara {
 			if values.hasFirstUint32 {
 				return saveDiffCharacterEntity(values.firstUint32)
@@ -418,6 +435,16 @@ func enrichSaveDiffEntry(entry *SaveDiffEntry, left, right *saveDiffEntityIndex)
 			"review",
 		)
 		return
+	}
+	if entry.Section == "slotData" && entry.IDType == 1607 {
+		validTier := func(v saveDiffValueSummary) bool {
+			b := v.firstUint32
+			return v.hasFirstUint32 && b > 0 && b <= 0x200 && b&(b-1) == 0
+		}
+		if entry.ValueType != "int32" || entry.LeftCount != 1 || entry.RightCount != 1 || !validTier(entry.leftValue) || !validTier(entry.rightValue) {
+			saveDiffSetBlock(entry, "这条记录不是有效的上限突破等级，不能单独复制。", "This record is not a valid overmastery tier and cannot be copied on its own.", "blocked")
+			return
+		}
 	}
 	if saveDiffEntityMustMatch(entry.Category) {
 		if entry.LeftEntity.Confidence != "known" || entry.RightEntity.Confidence != "known" {

@@ -5,10 +5,10 @@ import test from 'node:test'
 const source = readFileSync(new URL('./components/PatchTool.vue', import.meta.url), 'utf8')
 
 test('2.1.1 distinguishes verified existing save fields from new instances and unverified live features', () => {
-  assert.match(source, /游戏 2\.1\.1[\s\S]*?尚未验证[\s\S]*?不连接/)
-  assert.match(source, /Game 2\.1\.1[\s\S]*?Offline tables and existing save fields verified[\s\S]*?New summon instances and in-game effects are not verified[\s\S]*?does not attach/)
-  assert.match(source, /GAME 2\.0\.6/)
-  assert.doesNotMatch(source, /class="build-chip">GAME 2\.1\.1/)
+  assert.match(source, /2\.1\.1 只读[^\n]*队伍配装[^\n]*角色面板[^\n]*专精[^\n]*召唤石背包[^\n]*金币[^\n]*MSP/)
+  assert.match(source, /2\.1\.1 read-only[^\n]*party loadouts[^\n]*character panel[^\n]*mastery[^\n]*summon inventory[^\n]*rupies[^\n]*MSP/i)
+  assert.match(source, /class="build-chip">GAME 2\.1\.1/)
+  assert.doesNotMatch(source, /不连接 2\.1\.1 进程|does not attach to the 2\.1\.1 process|2\.1\.1 partial file support/)
 })
 
 test('version compatibility reports current pages and runtime evidence', () => {
@@ -26,8 +26,8 @@ test('version compatibility reports current pages and runtime evidence', () => {
   assert.match(source, /60\s*功能\s*\/\s*83\s*站点\s*\/\s*81\s*AOB/)
   assert.match(source, /DLC\s*2\.0\.2\s*增量审计[\s\S]*?现场修复/)
   assert.match(source, /游戏原文件验证[\s\S]*?2\.0\.6 检查通过[\s\S]*?此次未执行任务内实机测试/)
-  assert.match(source, /baselineVersion:\s*'游戏 2\.0\.6（静态与运行时）'/)
-  assert.match(source, /2\.0\.6 修正五种因子的鉴定等级[\s\S]*?OD 倍率补齐两条独立的内联路径/)
+  assert.match(source, /baselineVersion:\s*'游戏 2\.1\.1（离线与实时只读）'/)
+  assert.match(source, /旧版实时编辑与补丁.*不代表 2\.1\.1 已可写/)
 })
 
 test('version compatibility exposes exact icon coverage', () => {

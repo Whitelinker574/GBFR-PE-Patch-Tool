@@ -122,6 +122,112 @@ func TestGame211PairedPartyDataLayout(t *testing.T) {
 	}
 }
 
+// Compare the prevalence of the shipped signatures in the full executable
+// sections of BOTH pinned files. Counts do not certify field semantics or
+// authorize a runtime operation. No process is opened.
+func TestGame211PairedSignatureCoverage(t *testing.T) {
+	old, current := os.Getenv("GBFR_GAME_EXE_202_CONTROL"), os.Getenv("GBFR_GAME_EXE_211_TEST")
+	if old == "" || current == "" {
+		t.Skip("both original game images are required")
+	}
+	var sections [2][]runtimePatchLocalExecutableSection
+	for i, im := range []struct {
+		path, digest string
+		size         int64
+	}{
+		{old, runtimePatchLocalGame202SHA256, runtimePatchLocalGame202Size},
+		{current, naturalDropGame211ExecutableSHA, naturalDropGame211ExecutableSize},
+	} {
+		if err := verifyRuntimePatchLocalGameIdentityExact(im.path, im.size, im.digest); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		sections[i], err = readRuntimePatchLocalExecutableSections(im.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// These are read-only legacy panel identity checks, not data offsets.
+	// Mask only decoded rel32/RIP operands for the two relocation-sensitive
+	// controls. Their disappearance is more informative than a stale RVA.
+	for _, guard := range []struct {
+		index    int
+		operands []int
+		newRVA   uint32
+	}{
+		{0, nil, 0}, // short function with two relative operands; exact match only
+		{1, nil, 0x2D2C41},
+		{2, []int{12}, 0},
+		{3, []int{19, 41}, 0},
+	} {
+		g := runtimeCharacterPanelVersionGuards[guard.index]
+		sig := exactRuntimePatchPattern(g.Bytes)
+		for _, pos := range guard.operands {
+			clear(sig.Mask[pos : pos+4])
+		}
+		oldHits := findRuntimePatchLocalPatternMatches(sections[0], sig)
+		newHits := findRuntimePatchLocalPatternMatches(sections[1], sig)
+		if len(oldHits) != 1 || uintptr(oldHits[0].rva) != g.RVA {
+			t.Fatalf("invalid panel control %d", guard.index+1)
+		}
+		if guard.newRVA == 0 && len(newHits) != 0 || guard.newRVA != 0 && (len(newHits) != 1 || newHits[0].rva != guard.newRVA) {
+			t.Fatalf("legacy panel guard %d: unexpected matches %v", guard.index+1, newHits)
+		}
+	}
+	fromMask := func(b []byte, m []bool) runtimePatchPattern {
+		t.Helper()
+		if len(b) != len(m) {
+			t.Fatal("mask length differs from signature length")
+		}
+		p := exactRuntimePatchPattern(b)
+		for i, fixed := range m {
+			if !fixed {
+				p.Mask[i] = 0
+			}
+		}
+		return p
+	}
+	parse := func(s string) runtimePatchPattern {
+		t.Helper()
+		p, err := parseRuntimePatchPattern(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, tc := range []struct {
+		name string
+		p    runtimePatchPattern
+		want [2]int
+	}{
+		{"party", parse(runtimePatchPartyPointerAOB), [2]int{1, 1}},
+		{"selected-material", parse(runtimePatchSelectedMaterialAOB), [2]int{1, 1}},
+		{"selected-key-item", parse(runtimePatchSelectedKeyItemAOB), [2]int{1, 1}},
+		{"material-inventory", parse(runtimeInventoryMaterialAOB), [2]int{1, 1}},
+		{"sigil", parse(runtimeSigilHookAOB), [2]int{1, 1}},
+		{"wrightstone", parse(runtimeWrightstoneHookAOB), [2]int{1, 1}},
+		{"weapon-focus", exactRuntimePatchPattern(weaponMemoryGuardBytes), [2]int{1, 1}},
+		{"item-save", parse(runtimeItemSaveFunctionAOB), [2]int{1, 1}},
+		{"gravity", exactRuntimePatchPattern(runtimeSpatialGravityContext), [2]int{1, 1}},
+		{"face-accessory", fromMask(faceAccessoryPattern, faceAccessoryMask), [2]int{}},
+		{"continuous-challenge", fromMask(infiniteChallengePattern, infiniteChallengeMask), [2]int{1, 0}},
+		{"trophy", fromMask(unlockAllTrophyPattern, unlockAllTrophyMask), [2]int{}},
+		{"terminus-drop", fromMask(terminusDropPattern, terminusDropMask), [2]int{1, 1}},
+		{"conflux-currency", fromMask(cpStorePattern, cpStoreMask), [2]int{1, 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := validateRuntimePatchPattern(tc.p); err != nil {
+				t.Fatal(err)
+			}
+			got := [2]int{len(findRuntimePatchLocalPatternMatches(sections[0], tc.p)), len(findRuntimePatchLocalPatternMatches(sections[1], tc.p))}
+			t.Logf("whole-file counts 2.0.2/2.1.1 = %v", got)
+			if got != tc.want {
+				t.Errorf("want %v", tc.want)
+			}
+		})
+	}
+}
+
 // Compare existing checkpoints AT THEIR OLD POSITIONS. No search for
 // alternative patch or call sites. No enabling writes from a matching prefix.
 func TestGame211PreviousCheckpointsAtOldPositions(t *testing.T) {
@@ -223,6 +329,67 @@ func TestGame211EquippedActorPanelCrossCheck(t *testing.T) {
 	if row, e := (&App{}).LoadoutRuntimePanelStats(hashText(other)); e == nil || row != nil {
 		t.Fatal("returned the active local actor's panel for a different identity")
 	}
+}
+
+// Compare consumers of the old timer *data pointer*, not code addresses. Two
+// different current data slots share long unchanged tails; neither alone is
+// evidence of the current timer's layout or even that a timer is loaded.
+func TestGame211ConfluxTimerDataAmbiguity(t *testing.T) {
+	old, next := os.Getenv("GBFR_GAME_EXE_202_CONTROL"), os.Getenv("GBFR_GAME_EXE_211_TEST")
+	if old == "" || next == "" {
+		t.Skip("requires both original PE images")
+	}
+	ctx := map[[51]byte]bool{}
+	counts := map[uint32]int{}
+	for i, im := range []struct {
+		path, digest string
+		size         int64
+	}{
+		{old, runtimePatchLocalGame202SHA256, runtimePatchLocalGame202Size},
+		{next, naturalDropGame211ExecutableSHA, naturalDropGame211ExecutableSize},
+	} {
+		if err := verifyRuntimePatchLocalGameIdentityExact(im.path, im.size, im.digest); err != nil {
+			t.Fatal(err)
+		}
+		p, err := pe.Open(im.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		code, data := p.Section(".text"), p.Section(".data")
+		if code == nil || data == nil {
+			t.Fatal("missing PE sections")
+		}
+		b, err := code.Data()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = b[:min(uint64(len(b)), uint64(code.VirtualSize))]
+		for n := 0; n+55 <= len(b); n++ {
+			if (b[n] != 0x48 && b[n] != 0x4c) || b[n+1] != 0x8b || b[n+2]&0xc7 != 5 {
+				continue
+			}
+			dest := int64(code.VirtualAddress) + int64(n) + 7 + int64(int32(binary.LittleEndian.Uint32(b[n+3:])))
+			if dest%8 != 0 || dest < int64(data.VirtualAddress) || dest+8 > int64(data.VirtualAddress)+int64(data.VirtualSize) {
+				continue
+			}
+			if i == 0 && dest != int64(confluxTimerManagerPointerRVA202) {
+				continue
+			}
+			var key [51]byte
+			copy(key[:3], b[n:n+3])
+			copy(key[3:], b[n+7:n+55])
+			if i == 0 {
+				ctx[key] = true
+			} else if ctx[key] {
+				counts[uint32(dest)]++
+			}
+		}
+	}
+	if len(ctx) != 2129 || len(counts) != 2 || counts[0x7d29198] != 8 || counts[0x7d28a60] != 5 {
+		t.Fatalf("unexpected data cross-references: %d control contexts; new %v", len(ctx), counts)
+	}
+	t.Log("two different current data slots share the old timer consumer context; no unique manager proven")
 }
 
 // Fixed old data slots only. In particular, a .data entry (or a zero read in
