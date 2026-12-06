@@ -224,22 +224,39 @@ func optimizerFinalStatDelta(current, baseline *LoadoutFinalStats) map[string]fl
 
 func optimizerSummonPanelDelta(summon LoadoutSummon) (map[string]float64, bool) {
 	result := map[string]float64{}
-	name := strings.TrimSpace(summon.SubParamName)
-	value := summon.SubParamValue
-	recognized := true
-	switch {
-	case strings.Contains(name, "攻击"):
-		result["attack"] = value
-	case strings.Contains(name, "HP") || strings.Contains(name, "体力"):
-		result["hp"] = value
-	case strings.Contains(name, "暴击"):
-		result["critRate"] = value
-	case strings.Contains(name, "昏厥"):
-		result["stun"] = value * summonSubParamPanelScale(name, summon.SubParamUnit)
-	default:
-		recognized = name == ""
+	if summon.PreviewOnly {
+		return result, false
 	}
-	return result, recognized
+	label := summonSubParamLabel(summon.SubParamName)
+	unit := summon.SubParamUnit
+	var column string
+	switch {
+	case label == "攻击力" && unit == "flat":
+		column = "attack"
+	case label == "最大HP" && unit == "flat":
+		column = "hp"
+	case label == "暴击率" && unit == "pct":
+		column = "critRate"
+	case label == "昏厥值" && unit == "flat":
+		column = "stun"
+	case label == "普通攻击伤害上限" && unit == "pct":
+		column = "normalDamageCap"
+	case label == "能力伤害上限" && unit == "pct":
+		column = "abilityDamageCap"
+	case label == "奥义伤害上限" && unit == "pct":
+		column = "skyboundDamageCap"
+	case label == "奥义连锁伤害上限" && unit == "pct":
+		column = "chainDamageCap"
+	}
+	if column != "" {
+		// The loaded inventory already scales its raw stun values into panel
+		// units. Do not re-scale those or convert a percent into a flat stat.
+		result[column] = summon.SubParamValue
+		return result, true
+	}
+	hash, err := ParseHashHex(summon.SubParamHash)
+	empty := label == "" && (summon.SubParamHash == "" || err == nil && (hash == 0 || hash == EmptyHash))
+	return result, empty
 }
 
 func optimizerWeaponSkillVariants(weapon *LoadoutWeaponContext, traitIDs map[uint32]string, growth LoadoutPermanentGrowth) []LoadoutOptimizerEquipmentVariant {

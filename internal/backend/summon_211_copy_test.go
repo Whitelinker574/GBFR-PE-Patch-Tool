@@ -4,9 +4,84 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// Exercise a real 2.1.1 save layout containing a tested export, not a claim that
+// the game has loaded that generated instance. Only the equipment references
+// may change; all summon records must survive without being reconstructed.
+func TestGBFR211LoadoutShareReusesOwnedNewSummon(t *testing.T) {
+	fixture := strings.TrimSpace(os.Getenv("GBFR_SUMMON_COPY_211_QA"))
+	if fixture == "" {
+		t.Skip("set GBFR_SUMMON_COPY_211_QA to a disposable 2.1.1 test export containing a new summon")
+	}
+	digest := isolatedSaveDigest(t, fixture)
+	source, err := LoadSave(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventory, err := source.InspectSummonInventory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := slices.IndexFunc(inventory.Records, func(record SummonSaveRecord) bool {
+		_, found := summon211TypeLabel(record.State.TypeHash)
+		return found
+	})
+	if index < 0 {
+		t.Fatal("no new summon in test export")
+	}
+	owned := inventory.Records[index]
+	loadout := firstWritableIoLoadout(t, fixture)
+	share, err := buildLoadoutShare(fixture, loadout.UnitID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(share.Summons) != 4 {
+		t.Fatal("test export lacks a full equipped summon vector")
+	}
+	state := owned.State
+	share.Summons[0] = LoadoutShareSummon{TypeHash: hashText(state.TypeHash), MainTraitHash: hashText(state.MainTraitHash),
+		MainTraitLevel: int(state.MainTraitLevel), SubParamHash: hashText(state.SubParamHash),
+		SubParamLevel: int(state.SubParamLevel), Rank: int(state.Rank)}
+	payload, err := marshalLoadoutShare(share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	share, err = decodeLoadoutShareFile(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := resolveLoadoutShare(fixture, loadout.CharaHash, share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(draft.SummonSlotIDs) != 4 || draft.SummonSlotIDs[0] != owned.SlotID || len(draft.MissingByScope["summons"]) != 0 ||
+		draft.ApplyPayload == nil || len(draft.ApplyPayload.ConstructedSummons) != 0 {
+		t.Fatalf("did not resolve to the existing, exact item: slots=%v missing=%v", draft.SummonSlotIDs, draft.MissingByScope["summons"])
+	}
+	path := filepath.Join(t.TempDir(), "Equipped211Copy.dat")
+	write := loadoutWriteFromEntry(loadout, draft.SummonSlotIDs)
+	if _, err := (&App{}).LoadoutApply(fixture, path, []LoadoutWrite{write}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := LoadSave(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if equipped := readLoadoutEquippedSummonSlotIDs(after); !slices.Equal(equipped, draft.SummonSlotIDs) {
+		t.Fatalf("written summon references %v; want %v", equipped, draft.SummonSlotIDs)
+	}
+	afterInventory, err := after.InspectSummonInventory()
+	if err != nil || !slices.Equal(inventory.Records, afterInventory.Records) || afterInventory.MaxSlotID != inventory.MaxSlotID {
+		t.Fatalf("changing the equipped references altered the inventory: %v", err)
+	}
+	if isolatedSaveDigest(t, fixture) != digest {
+		t.Fatal("source changed")
+	}
+}
 
 func TestGBFR211OwnSummonCopyExport(t *testing.T) {
 	fixture := strings.TrimSpace(os.Getenv("GBFR_ROLE_SAVE_211_QA"))

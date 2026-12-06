@@ -2,10 +2,43 @@ package backend
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestOptimizerSummonPanelDeltaUsesTheSameColumnsAsLoadout(t *testing.T) {
+	tests := []struct {
+		name, unit string
+		value      float64
+		want       map[string]float64
+		resolved   bool
+	}{
+		{"攻击力（高·最高3000）", "flat", 3000, map[string]float64{"attack": 3000}, true},
+		{"普通攻击伤害上限（高·最高100%）", "pct", 100, map[string]float64{"normalDamageCap": 100}, true},
+		{"能力伤害上限（低·最高50%）", "pct", 30, map[string]float64{"abilityDamageCap": 30}, true},
+		{"奥义伤害上限（高·最高100%）", "pct", 80, map[string]float64{"skyboundDamageCap": 80}, true},
+		{"昏厥（高·最高2）", "flat", 20, map[string]float64{"stun": 20}, true},
+		{"体力（高·最高5000）", "flat", 5000, map[string]float64{"hp": 5000}, true},
+		{"暴击率（高·最高30%）", "pct", 30, map[string]float64{"critRate": 30}, true},
+		{"HP回复上限（高·最高75%）", "pct", 75, nil, false},
+		{"奥义连锁伤害（高·最高100%）", "pct", 100, nil, false},
+		{"普通攻击伤害上限", "", 0, nil, false}, // Unverified numeric value.
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			summon := LoadoutSummon{SubParamName: tc.name, SubParamUnit: tc.unit, SubParamValue: tc.value}
+			got, resolved := optimizerSummonPanelDelta(summon)
+			if resolved != tc.resolved || !maps.Equal(got, tc.want) {
+				t.Fatalf("delta %v resolved %v; want %v resolved %v", got, resolved, tc.want, tc.resolved)
+			}
+		})
+	}
+	if got, resolved := optimizerSummonPanelDelta(LoadoutSummon{SubParamHash: "4A3F289B"}); len(got) != 0 || resolved {
+		t.Fatalf("unrecognized recorded bonus was marked resolved: %v / %v", got, resolved)
+	}
+}
 
 func TestOptimizerNonPanelTotalsExcludeValuesAlreadyRepresentedByBaseStats(t *testing.T) {
 	current := []EffectTotal{
