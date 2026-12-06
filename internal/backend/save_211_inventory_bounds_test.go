@@ -113,6 +113,90 @@ func TestGame211ReservedSummonRowsAreNotInventory(t *testing.T) {
 	}
 }
 
+// Exercise the inventory generator, not the separate weapon-imbuement writer.
+func TestGame211LooseWrightstoneInventoryRoundTrip(t *testing.T) {
+	fixture := os.Getenv("GBFR_ROLE_SAVE_211_QA")
+	if fixture == "" {
+		t.Skip("provide a game-written 2.1.1 role-save copy")
+	}
+	sourceDigest := isolatedSaveDigest(t, fixture)
+	typed, err := LoadSaveFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := readSaveSlotFormat(typed)
+	if format.Serialization == nil || *format.Serialization != 33 || format.Feature == nil || *format.Feature != 8 {
+		t.Fatal("expected a 2.1.1 role save (format 33, feature 8)")
+	}
+	gen := NewWrightstoneGen()
+	initial, err := gen.LoadSaveFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := WrightstoneQueueItem{WrightstoneID: "ITEM_26_0131", Quantity: 2,
+		FirstTraitID: "SKILL_003_00", FirstLevel: 20,
+		SecondTraitID: "SKILL_000_00", SecondLevel: 15,
+		ThirdTraitID: "SKILL_001_00", ThirdLevel: 10}
+	if err := gen.AddToQueue(item); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "Inventory211.dat")
+	result, err := gen.ApplyQueue(out)
+	if err != nil || result.CreatedCount != 2 || result.VerifiedCount != 2 {
+		t.Fatalf("create and verify two loose stones: %+v, %v", result, err)
+	}
+	after, err := NewWrightstoneGen().LoadSaveFile(out)
+	if err != nil || after.OccupiedWrightstones != initial.OccupiedWrightstones+2 || after.MaxSlotID != initial.MaxSlotID+2 {
+		t.Fatalf("unexpected inventory: before=%+v after=%+v err=%v", initial, after, err)
+	}
+	next, err := LoadSaveFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Decode through the typed save parser, independently of the generator's verifier.
+	idx := newSaveDiffEntityIndex(next)
+	found := make(map[uint32]bool)
+	check := func(id, unit, want uint32) {
+		t.Helper()
+		got, ok := idx.scalar("slotData", id, unit)
+		if !ok || got != want {
+			t.Fatalf("field %d unit %d: got %#x (%v), want %#x", id, unit, got, ok, want)
+		}
+	}
+	for _, row := range next.SlotData.UIntTable {
+		if row.IDType != WrightstoneSlotIDType || row.UnitID < WrightstoneSlotBaseID || len(row.ValueData) != 1 {
+			continue
+		}
+		slot := row.ValueData[0]
+		if slot != uint32(initial.MaxSlotID+1) && slot != uint32(initial.MaxSlotID+2) {
+			continue
+		}
+		if found[slot] {
+			t.Fatalf("duplicate new SlotID %d", slot)
+		}
+		found[slot] = true
+		check(WrightstoneItemIDType, row.UnitID, 0x71173866)
+		check(WrightstoneFlagsIDType, row.UnitID, NormalWrightstoneFlags)
+		base := uint32(getWrightstoneTraitBase(int(row.UnitID)))
+		for i, hash := range []uint32{0x8D78A19B, 0x50079A1C, 0xF372F096} {
+			unit := base + uint32(i)
+			check(TraitHashIDType, unit, hash)
+			level, e := requireIntScalar(next.SlotData, TraitLevelIDType, unit, "wrightstone trait level")
+			if e != nil || level != []int{20, 15, 10}[i] {
+				t.Fatalf("slot %d trait %d: level %d, %v", slot, i, level, e)
+			}
+		}
+	}
+	if len(found) != 2 {
+		t.Fatalf("reopened %d distinct new stones, want 2", len(found))
+	}
+	require211OpaqueSummonsPreserved(t, fixture, out)
+	if sourceDigest != isolatedSaveDigest(t, fixture) {
+		t.Fatal("source save changed")
+	}
+	t.Logf("loose stones %d -> %d, distinct new slots %d and %d, all six trait pairs re-read", initial.OccupiedWrightstones, after.OccupiedWrightstones, initial.MaxSlotID+1, initial.MaxSlotID+2)
+}
+
 func require211OpaqueSummonsPreserved(t *testing.T, beforePath, afterPath string) {
 	t.Helper()
 	before, err := LoadSaveFile(beforePath)

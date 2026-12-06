@@ -9,7 +9,7 @@
 | 自动喇叭 | [单独适配提交](https://github.com/BitterG/GBFR-PE-Patch-Tool/commit/ea5cb52b3fc7ee30e4546e4a686bf0b3f27a525b) | 不等同于本项目的队友配装检测或房间生命周期 |
 | 角色上限突破 | [单独适配提交](https://github.com/BitterG/GBFR-PE-Patch-Tool/commit/a92387f9f511652fb7ce6dbf8582483ff31320ef)并新增回归测试 | 离线存档的字段回读不是实时面板的回归 |
 | 新版召唤石 | [加入新类型及第三档附加词条](https://github.com/BitterG/GBFR-PE-Patch-Tool/commit/955f50f0978c05f6aeec7046b6dee7607faed788)；[后续把主加护等级上限修正为 15、新附加档位用原始索引 0–2](https://github.com/BitterG/GBFR-PE-Patch-Tool/commit/3ac76f68398732fe470a3ea015de3b787ce072ef) | 本地未发布改动已有官方表部署、存档预览与限定的独立副本导出；已文件回读，尚无游戏载入和实时编辑验收。参见[本地实证记录](GAME_UPDATE_2.1.1_RESEARCH.md) |
-| 金币、MSP 与 CP | [PR #45](https://github.com/BitterG/GBFR-PE-Patch-Tool/pull/45)区分未加载与显式零，使用模拟数据验证部分读取、写后回读及输入边界；并入 v1.11.0 | 已在 [e629be9](https://github.com/Whitelinker574/GBFR-PE-Patch-Tool/commit/e629be90aae38b446f2e89f91c1248dcb6d43a93)借鉴部分读取语义；该修复不改变 2.1.1 实时连接范围 |
+| 金币、MSP 与 CP | [PR #45](https://github.com/BitterG/GBFR-PE-Patch-Tool/pull/45)区分未加载与显式零，使用模拟数据验证部分读取、写后回读及输入边界；并入 v1.11.0 | 金币与 MSP 已在本机 2.1.1 原版中从钱包连续读取三次、与游戏菜单核对，并点验正式按钮；CP 属于独立对象，尚无极沌场景的面板对照。本次不含写入。见[钱包实证](GAME_UPDATE_2.1.1_RESEARCH.md#钱包核对边界)。 |
 
 [标签到上游 master](https://api.github.com/repos/BitterG/GBFR-PE-Patch-Tool/compare/v1.11.0...3e25b45b84fbed8bf0644a256316f07e3a380e7b)另有两条提交，涉及中英文 README 与工具版本号；没有额外的实时功能改动。本项目公开最新仍是 [v2.0.29](https://github.com/Whitelinker574/GBFR-PE-Patch-Tool/releases/tag/v2.0.29)，其中新版本游戏的支持仅为因子及祝福石离线炼成，不包含实时连接。
 
