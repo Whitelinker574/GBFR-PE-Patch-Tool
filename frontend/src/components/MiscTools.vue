@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { CharaAcquire, CharaRelease,
-         CurrencyGetAllOwned, CurrencySetOneOwned, CurrencyReadGameMenu,
+         CurrencyGetAllOwned, CurrencySetOneOwned, CurrencyReadGameMenu, CurrencyReadWallet211,
          PotionGetAllOwned, PotionSetOneOwned,
          MaterialConsumeGetStatusOwned, MaterialConsumeSetEnabledOwned,
          FreeConsumptionGetStatusOwned, FreeConsumptionSetEnabledOwned,
@@ -47,7 +47,7 @@ async function readGameMenu() {
   menuReadError.value = ''
   try {
     const data = await CurrencyReadGameMenu()
-    if (!disposed) menuBalance.value = { ...data, time: new Date().toLocaleTimeString() }
+    if (!disposed) menuBalance.value = { ...data, source: 'screen', time: new Date().toLocaleTimeString() }
   } catch (error) {
     if (disposed) return
     const code = String(error)
@@ -55,6 +55,23 @@ async function readGameMenu() {
       : code.includes('HUD_NO_GAME') ? textFor('没有找到当前桌面的游戏窗口。', 'No game window found in this desktop session.')
       : code.includes('HUD_BUILD') ? textFor('画面读取目前仅核对过 Steam 原版 2.1.1。', 'This screen reader has only been verified with the original Steam 2.1.1 build.')
       : textFor('无法读取游戏画面。请确认 Windows 本地文字识别可用，再试一次。', 'Could not read the game window. Check that Windows text recognition is available and try again.')
+  } finally { menuReadBusy.value = false }
+}
+async function readWallet() {
+  if (menuReadBusy.value) return
+  menuReadBusy.value = true
+  menuBalance.value = null
+  menuReadError.value = ''
+  try {
+    const data = await CurrencyReadWallet211()
+    if (disposed) return
+    const valid = v => Number.isInteger(v) && v >= 0 && v <= 2147483647
+    if (data?.gameVersion !== '2.1.1' || data.stableReads !== 3 ||
+      (data.rupees != null && !valid(data.rupees)) || (data.msp != null && !valid(data.msp)) ||
+      (!valid(data.rupees) && !valid(data.msp))) throw new Error(textFor('未取得有效钱包快照', 'No valid wallet snapshot'))
+    menuBalance.value = { rupees: data.rupees, msp: data.msp, source: 'wallet', time: new Date().toLocaleTimeString() }
+  } catch (e) {
+    if (!disposed) menuReadError.value = String(e)
   } finally { menuReadBusy.value = false }
 }
 const cpUnavailable = computed(() => currencyReadComplete.value && currencies.value.length > 0 && !currencies.value.some(item => item.id === 'cp_extreme_void'))
@@ -445,10 +462,14 @@ onBeforeUnmount(() => {
       </div>
 
       <section v-if="activeRuntimeGroup === 'resources'" class="memory-card ui-card ui-panel is-compact">
-        <div class="memory-header"><span class="memory-title">{{ textFor('主菜单余额', 'Game menu balances') }}</span><span class="memory-hint">{{ textFor('2.1.1 · 画面只读', '2.1.1 · Read-only screen capture') }}</span></div>
-        <p class="feature-help">{{ textFor('打开游戏主菜单后点读取。只读取游戏窗口右上角的金币和 MSP，不用连接修改器；不读取 CP，也不写入。', 'Open the game menu, then read its rupies and MSP. No editor connection is needed. CP is not shown and nothing is written.') }}</p>
-        <div class="memory-row"><button class="btn-refresh ui-btn" :disabled="menuReadBusy" @click="readGameMenu">{{ menuReadBusy ? textFor('读取中…', 'Reading…') : textFor('读取游戏画面余额', 'Read balances from game') }}</button></div>
-        <div v-if="menuBalance" role="status" class="memory-info"><span>{{ textFor('金币', 'Rupies') }}: {{ formatInt(menuBalance.rupees) }} · MSP: {{ formatInt(menuBalance.msp) }} · {{ menuBalance.time }}</span></div>
+        <div class="memory-header"><span class="memory-title">{{ textFor('金币与 MSP', 'Rupies and MSP') }}</span><span class="memory-hint">{{ textFor('2.1.1 · 只读', '2.1.1 · Read only') }}</span></div>
+        <p class="feature-help">{{ textFor('载入角色后可直接读取钱包，不必打开主菜单。若要核对屏幕上的数值，打开游戏主菜单再选「读取游戏画面余额」。这两个入口不写入，也不显示未经核对的 CP。', 'Load a character to read the wallet directly. To compare the on-screen values, open the game menu and use the screen reader. Neither option writes data or reports unverified CP.') }}</p>
+        <div class="memory-row">
+          <button class="btn-refresh ui-btn is-primary" :disabled="menuReadBusy" @click="readWallet">{{ textFor('读取游戏钱包', 'Read game wallet') }}</button>
+          <button class="btn-refresh ui-btn" :disabled="menuReadBusy" @click="readGameMenu">{{ textFor('读取游戏画面余额', 'Read displayed balances') }}</button>
+        </div>
+        <p v-if="menuReadBusy" class="feature-help" role="status">{{ textFor('读取中…', 'Reading…') }}</p>
+        <div v-if="menuBalance" role="status" class="memory-info"><span>{{ menuBalance.source === 'wallet' ? textFor('游戏钱包', 'Game wallet') : textFor('主菜单画面', 'Menu screen') }} · {{ textFor('金币', 'Rupies') }}: {{ menuBalance.rupees == null ? '—' : formatInt(menuBalance.rupees) }} · MSP: {{ menuBalance.msp == null ? '—' : formatInt(menuBalance.msp) }} · {{ menuBalance.time }}</span></div>
         <div v-if="menuReadError" role="alert" class="memory-info"><span>{{ menuReadError }}</span></div>
       </section>
 

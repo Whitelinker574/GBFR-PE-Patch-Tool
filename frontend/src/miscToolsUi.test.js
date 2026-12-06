@@ -7,6 +7,22 @@ const source = readFileSync(new URL('./components/MiscTools.vue', import.meta.ur
 const progression = readFileSync(new URL('./components/ProgressionEditor.vue', import.meta.url), 'utf8')
 const scopedStyle = source.match(/<style scoped>([\s\S]*?)<\/style>/)?.[1] || ''
 
+test('wallet reads work independently of the screen or editor and retain missing-versus-zero', async () => {
+  const fn = source.match(/async function readWallet\(\) \{[\s\S]*?\n\}/)[0]
+  const vm = {menuReadBusy:{value:false},menuBalance:{value:null},menuReadError:{value:''},disposed:false,textFor:zh=>zh,
+    CurrencyReadWallet211:async()=>({gameVersion:'2.1.1',stableReads:3,rupees:0,msp:null})}
+  const read=runInNewContext(`${fn}\n;readWallet`,vm)
+  await read()
+  assert.equal(vm.menuBalance.value.rupees,0)
+  assert.equal(vm.menuBalance.value.msp,null)
+  assert.equal(vm.menuBalance.value.source,'wallet')
+  vm.CurrencyReadWallet211=async()=>({gameVersion:'2.1.1',stableReads:3,rupees:null,msp:null})
+  await read()
+  assert.equal(vm.menuBalance.value,null)
+  assert.match(vm.menuReadError.value,/钱包/)
+  assert.doesNotMatch(fn,/CurrencySet|CurrencyReadGameMenu|CharaAcquire|currencyInputs/)
+})
+
 test('game-menu observations are explicitly requested and never become writable currency rows', async () => {
   const fn = source.match(/async function readGameMenu\(\) \{[\s\S]*?\n\}/)[0]
   const sandbox = { menuReadBusy: { value: false }, menuBalance: { value: null }, menuReadError: { value: '' },
