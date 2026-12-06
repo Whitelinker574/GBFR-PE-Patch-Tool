@@ -6,18 +6,24 @@ import (
 	"fmt"
 )
 
-// Only the local party reader consumes this profile. Never install it in the
-// shared runtime layout, character-panel, network-observer or writer catalog.
+// Only the party detector and the local player's equipment-panel read consume
+// this profile. It is not a general status-manager, observer or writer layout.
 var partyDetector211Guards = []runtimeCharacterPanelVersionGuard{
 	{RVA: 0x2319340, Bytes: []byte{0x48, 0x8B, 0x0D, 0x19, 0x66, 0xE1, 0x04}},
 }
 
 func partyDetector211Layout() runtimeGameLayout {
 	return runtimeGameLayout{Version: "2.1.1", PartyPointerRVA: 0x2319340, PartySlotTableRVA: 0x712F960,
-		PartyHandleTableRVA: 0x712F900, PartyEntityTableRVA: 0x711A548, PartyHandleRootOffset: 0x58}
+		PartyHandleTableRVA: 0x712F900, PartyEntityTableRVA: 0x711A548, PartyHandleRootOffset: 0x58, PartyCharaPowerRVA: 0x7D284F8}
 }
 
 func detector211Snapshot(mem runtimePatchPartyMemory, base uintptr) (runtimePatchPartySnapshot, error) {
+	return readEquipmentFrame211(mem, base, false)
+}
+
+// The panel refreshes frequently. It needs neither the other party slots nor
+// the per-actor skillboard, abilities, and summons used by the detector.
+func readEquipmentFrame211(mem runtimePatchPartyMemory, base uintptr, localPanelOnly bool) (runtimePatchPartySnapshot, error) {
 	var frame runtimePatchPartySnapshot
 	layout := partyDetector211Layout()
 	table, err := verifyRuntimePatchPartyPointerSignatureForLayout(mem, base, layout)
@@ -29,6 +35,9 @@ func detector211Snapshot(mem runtimePatchPartyMemory, base uintptr) (runtimePatc
 	frame.Result.Source = "game_party_equipment_read_only_2.1.1"
 	seen := map[uintptr]bool{}
 	for i, role := range []string{"player", "party1", "party2", "party3"} {
+		if localPanelOnly && i != 0 {
+			break
+		}
 		ent, err := readRuntimePatchPointer(mem, table+uintptr(i)*8)
 		if err != nil {
 			return frame, err
@@ -52,7 +61,7 @@ func detector211Snapshot(mem runtimePatchPartyMemory, base uintptr) (runtimePatc
 			frame.Topology.LoadoutHandleIDs[i] = ref.ID
 			frame.Topology.LoadoutBases[i] = ref.Specified
 			record.Present = true
-			loadout, fingerprint, err := readParty211Record(mem, base, ref.Specified, i)
+			loadout, fingerprint, err := readParty211Record(mem, base, ref.Specified, i, localPanelOnly)
 			if err != nil {
 				record.Loadout = unavailableRuntimePatchPartyLoadout(err)
 			} else {
@@ -68,7 +77,7 @@ func detector211Snapshot(mem runtimePatchPartyMemory, base uintptr) (runtimePatc
 
 // Actor-owned 2.1.1 equipment record. Do not fall back to another actor or
 // join local account-wide mastery/summons to a remote player.
-func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, slot int) (RuntimePatchPartyLoadout, [32]byte, error) {
+func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, slot int, localPanelOnly bool) (RuntimePatchPartyLoadout, [32]byte, error) {
 	var empty RuntimePatchPartyLoadout
 	var zero [32]byte
 	rec, ok := checkedRuntimePatchMonitorAddress(actor, 0x153B0)
@@ -116,6 +125,14 @@ func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, 
 	if def, known := progressionWeaponDefForHash(obj.Weapon.Hash); !known || def.OwnerCode != obj.CharacterCode {
 		return empty, zero, fmt.Errorf("weapon owner does not match actor")
 	}
+	hash := sha256.New()
+	for _, b := range [][]byte{stats, weapon, om, p, sigils[:12*runtimePatchPartySigilEntrySize], character} {
+		hash.Write(b)
+	}
+	if localPanelOnly {
+		copy(zero[:], hash.Sum(nil))
+		return obj, zero, nil
+	}
 	abilities, err := readRuntimePatchPartyBlock(mem, rec, 0x5B04, 16)
 	if err != nil {
 		return empty, zero, err
@@ -142,7 +159,7 @@ func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, 
 	obj.MasteryUnavailableReason = runtimePatchMonitorText("未取得该角色的专精路线", "The actor's mastery route was not recorded.")
 	// The map supplies shared game definitions; the unlocks come exclusively
 	// from THIS actor's record. Missing/empty is not a verified empty route.
-	if nodes, _, e := readPartySkillboardAt(mem, moduleBase, rec, obj.CharacterCode, binary.LittleEndian.Uint32(character), 0x7D284F8, 0x138); e == nil && len(nodes) > 0 {
+	if nodes, _, e := readPartySkillboardAt(mem, moduleBase, rec, obj.CharacterCode, binary.LittleEndian.Uint32(character), partyDetector211Layout().PartyCharaPowerRVA, 0x138); e == nil && len(nodes) > 0 {
 		obj.Mastery = nodes
 		obj.MasteryAvailable = true
 		obj.MasteryUnavailableReason = ""
@@ -165,8 +182,7 @@ func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, 
 	obj.CombinedSkills = runtimePatchPartyCombinedSkills(obj)
 	// Hash validated semantic inputs only, not unused player names, display
 	// pointers or unrelated bytes at the end of the game sigil structure.
-	hash := sha256.New()
-	for _, b := range [][]byte{stats, weapon, om, p, sigils[:12*runtimePatchPartySigilEntrySize], character, abilities, mlv} {
+	for _, b := range [][]byte{abilities, mlv} {
 		hash.Write(b)
 	}
 	for _, n := range obj.Mastery {

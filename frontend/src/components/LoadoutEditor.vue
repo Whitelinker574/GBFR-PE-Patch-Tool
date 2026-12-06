@@ -106,6 +106,7 @@ const runtimePanelError = ref('')
 const statPanelMode = ref('estimate')
 const runtimePanelLive = ref(false)
 let runtimePanelTimer = 0
+let runtimePanelEpoch = 0
 const displayedPanelStats = computed(() => statPanelMode.value === 'runtime' && runtimePanelStats.value
   ? { ...runtimePanelStats.value, damageCap: finalStats.value?.damageCap }
   : (finalStats.value || {}))
@@ -499,17 +500,23 @@ function curveLabel(name) {
 }
 async function readRuntimePanel(silent = false) {
   if (!props.charaHash || runtimePanelLoading.value) return
+  const character = props.charaHash
+  const epoch = runtimePanelEpoch
+  const current = () => epoch === runtimePanelEpoch && props.charaHash === character
   runtimePanelLoading.value = true
   runtimePanelError.value = ''
   try {
-    runtimePanelStats.value = await LoadoutRuntimePanelStats(props.charaHash)
+    const observed = await LoadoutRuntimePanelStats(character)
+    if (!current()) return
+    runtimePanelStats.value = observed
     statPanelMode.value = 'runtime'
   } catch (err) {
+    if (!current()) return
     runtimePanelStats.value = null
     statPanelMode.value = 'estimate'
     if (!silent) runtimePanelError.value = String(err)
   } finally {
-    runtimePanelLoading.value = false
+    if (epoch === runtimePanelEpoch) runtimePanelLoading.value = false
   }
 }
 function stopRuntimePanelLive() {
@@ -517,6 +524,8 @@ function stopRuntimePanelLive() {
   pauseRuntimePanelLive()
 }
 function pauseRuntimePanelLive() {
+  runtimePanelEpoch++
+  runtimePanelLoading.value = false
   clearInterval(runtimePanelTimer)
   runtimePanelTimer = 0
 }
@@ -526,8 +535,9 @@ function scheduleRuntimePanelLive() {
 }
 async function resumeRuntimePanelLive() {
   if (!runtimePanelLive.value || runtimePanelTimer) return
+  const epoch = runtimePanelEpoch
   await readRuntimePanel(true)
-  scheduleRuntimePanelLive()
+  if (epoch === runtimePanelEpoch) scheduleRuntimePanelLive()
 }
 async function toggleRuntimePanelLive() {
   if (runtimePanelLive.value) {
@@ -535,8 +545,9 @@ async function toggleRuntimePanelLive() {
     return
   }
   runtimePanelLive.value = true
+  const epoch = runtimePanelEpoch
   await readRuntimePanel(false)
-  scheduleRuntimePanelLive()
+  if (epoch === runtimePanelEpoch) scheduleRuntimePanelLive()
 }
 function summonSubLabel(summon) {
   if (!summon.subParamName) return '无副参数'
@@ -1675,7 +1686,7 @@ async function apply() {
           <div class="runtime-read-row">
             <small v-if="statPanelMode === 'runtime' && runtimePanelStats">2.0.2 游戏已计算对象 · {{ runtimePanelLive ? '每 0.9 秒稳定回读' : '当前游戏内已应用配装' }}</small>
             <small v-else>离线草稿近似值仅用于比较；连接后从游戏读取并持续刷新真实面板</small>
-            <button type="button" :class="{ active: runtimePanelLive }" :disabled="runtimePanelLoading" @click="toggleRuntimePanelLive">{{ runtimePanelLive ? '停止实时跟随' : (runtimePanelLoading ? '连接中…' : '连接并实时跟随') }}</button>
+            <button type="button" :class="{ active: runtimePanelLive }" :disabled="runtimePanelLoading && !runtimePanelLive" @click="toggleRuntimePanelLive">{{ runtimePanelLive ? '停止实时跟随' : (runtimePanelLoading ? '连接中…' : '连接并实时跟随') }}</button>
           </div>
           <small v-if="runtimePanelError" class="runtime-read-error" role="alert">{{ runtimePanelError }}</small>
           <dl class="profile-stats" aria-label="人物属性面板">

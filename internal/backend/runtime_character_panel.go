@@ -108,7 +108,7 @@ type RuntimeCharacterFactorReading struct {
 	SecondaryTraitHash  string `json:"secondaryTraitHash,omitempty"`
 	SecondaryTraitLevel int    `json:"secondaryTraitLevel,omitempty"`
 	Level               int    `json:"level"`
-	RuntimeSlotID       uint32 `json:"runtimeSlotId"`
+	RuntimeSlotID       uint32 `json:"runtimeSlotId,omitempty"`
 }
 
 type RuntimeCharacterWeaponTraitReading struct {
@@ -589,11 +589,23 @@ func (a *App) LoadoutRuntimePanelStats(charaHex string) (*RuntimeCharacterPanelS
 	if err != nil || targetHash == 0 {
 		return nil, fmt.Errorf("角色 hash %q 无效", charaHex)
 	}
-	process, err := openReadOnlyGameProcessForLayouts(windowsReadOnlyProcessBackend{}, charaProcessName, runtimeCharacterPanelRuntimeLayouts)
+	process, err := openReadOnlyLayoutProcess(windowsReadOnlyProcessBackend{}, charaProcessName, runtimeCharacterPanelRuntimeLayouts, true)
 	if err != nil {
 		return nil, err
 	}
 	defer process.Close()
+	if process.version == naturalDropGame211Version {
+		snapshot, err := readStableRuntimePatchPartySnapshots(func() (runtimePatchPartySnapshot, error) {
+			return readEquipmentFrame211(process, process.moduleBase, true)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if err := process.Validate(); err != nil {
+			return nil, err
+		}
+		return localEquipmentPanel211(snapshot, targetHash)
+	}
 	stats, err := readStableRuntimeCharacterPanelSnapshots(func() (RuntimeCharacterPanelStats, error) {
 		return readRuntimeCharacterPanel(process, process.moduleBase, targetHash)
 	})

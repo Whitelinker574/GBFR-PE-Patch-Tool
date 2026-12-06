@@ -45,7 +45,7 @@ func openReadOnlyGameProcessForLayouts(backend readOnlyProcessBackend, name stri
 	return openReadOnlyLayoutProcess(backend, name, layouts, false)
 }
 
-func openReadOnlyLayoutProcess(backend readOnlyProcessBackend, name string, layouts []runtimeCharacterPanelRuntimeLayout, partyDetector bool) (*readOnlyGameProcess, error) {
+func openReadOnlyLayoutProcess(backend readOnlyProcessBackend, name string, layouts []runtimeCharacterPanelRuntimeLayout, actorEquipment bool) (*readOnlyGameProcess, error) {
 	if backend == nil {
 		return nil, fmt.Errorf("read-only process backend is nil")
 	}
@@ -70,7 +70,7 @@ func openReadOnlyLayoutProcess(backend readOnlyProcessBackend, name string, layo
 		}
 	}()
 	isParty211 := false
-	if partyDetector {
+	if actorEquipment {
 		if image, ok := handle.(interface{ ExecutableDigest() (string, error) }); ok {
 			digest, err := image.ExecutableDigest()
 			if err != nil {
