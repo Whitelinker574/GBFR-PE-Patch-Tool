@@ -596,7 +596,7 @@ func (a *App) LoadoutRuntimePanelStats(charaHex string) (*RuntimeCharacterPanelS
 	defer process.Close()
 	if process.version == naturalDropGame211Version {
 		snapshot, err := readStableRuntimePatchPartySnapshots(func() (runtimePatchPartySnapshot, error) {
-			return readEquipmentFrame211(process, process.moduleBase, true)
+			return readEquipmentFrame211(process, process.moduleBase, localPanel211)
 		})
 		if err != nil {
 			return nil, err

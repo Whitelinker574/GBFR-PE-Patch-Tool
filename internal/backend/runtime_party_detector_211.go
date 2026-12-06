@@ -18,12 +18,20 @@ func partyDetector211Layout() runtimeGameLayout {
 }
 
 func detector211Snapshot(mem runtimePatchPartyMemory, base uintptr) (runtimePatchPartySnapshot, error) {
-	return readEquipmentFrame211(mem, base, false)
+	return readEquipmentFrame211(mem, base, partyEquipment211)
 }
+
+type equipmentFrameScope211 uint8
+
+const (
+	partyEquipment211 equipmentFrameScope211 = iota
+	localPanel211
+	localMastery211
+)
 
 // The panel refreshes frequently. It needs neither the other party slots nor
 // the per-actor skillboard, abilities, and summons used by the detector.
-func readEquipmentFrame211(mem runtimePatchPartyMemory, base uintptr, localPanelOnly bool) (runtimePatchPartySnapshot, error) {
+func readEquipmentFrame211(mem runtimePatchPartyMemory, base uintptr, scope equipmentFrameScope211) (runtimePatchPartySnapshot, error) {
 	var frame runtimePatchPartySnapshot
 	layout := partyDetector211Layout()
 	table, err := verifyRuntimePatchPartyPointerSignatureForLayout(mem, base, layout)
@@ -35,7 +43,7 @@ func readEquipmentFrame211(mem runtimePatchPartyMemory, base uintptr, localPanel
 	frame.Result.Source = "game_party_equipment_read_only_2.1.1"
 	seen := map[uintptr]bool{}
 	for i, role := range []string{"player", "party1", "party2", "party3"} {
-		if localPanelOnly && i != 0 {
+		if scope != partyEquipment211 && i != 0 {
 			break
 		}
 		ent, err := readRuntimePatchPointer(mem, table+uintptr(i)*8)
@@ -61,7 +69,7 @@ func readEquipmentFrame211(mem runtimePatchPartyMemory, base uintptr, localPanel
 			frame.Topology.LoadoutHandleIDs[i] = ref.ID
 			frame.Topology.LoadoutBases[i] = ref.Specified
 			record.Present = true
-			loadout, fingerprint, err := readParty211Record(mem, base, ref.Specified, i, localPanelOnly)
+			loadout, fingerprint, err := readParty211Record(mem, base, ref.Specified, i, scope)
 			if err != nil {
 				record.Loadout = unavailableRuntimePatchPartyLoadout(err)
 			} else {
@@ -77,7 +85,7 @@ func readEquipmentFrame211(mem runtimePatchPartyMemory, base uintptr, localPanel
 
 // Actor-owned 2.1.1 equipment record. Do not fall back to another actor or
 // join local account-wide mastery/summons to a remote player.
-func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, slot int, localPanelOnly bool) (RuntimePatchPartyLoadout, [32]byte, error) {
+func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, slot int, scope equipmentFrameScope211) (RuntimePatchPartyLoadout, [32]byte, error) {
 	var empty RuntimePatchPartyLoadout
 	var zero [32]byte
 	rec, ok := checkedRuntimePatchMonitorAddress(actor, 0x153B0)
@@ -129,7 +137,7 @@ func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, 
 	for _, b := range [][]byte{stats, weapon, om, p, sigils[:12*runtimePatchPartySigilEntrySize], character} {
 		hash.Write(b)
 	}
-	if localPanelOnly {
+	if scope == localPanel211 {
 		copy(zero[:], hash.Sum(nil))
 		return obj, zero, nil
 	}
@@ -173,7 +181,7 @@ func readParty211Record(mem runtimePatchPartyMemory, moduleBase, actor uintptr, 
 	}
 	// The four summons in local party records are account-wide. Only
 	// associate them with the local player, never fill a teammate from them.
-	if slot == 0 && !obj.Online {
+	if scope == partyEquipment211 && slot == 0 && !obj.Online {
 		if b, e := readRuntimePatchPartyBlock(mem, rec, 0x5DE8, 4*0x28); e == nil {
 			obj.Summons = party211LocalSummons(b)
 		}

@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onActivated, onBeforeUnmount,
 import { LoadoutApplyWithResources, LoadoutCheckCompliance, LoadoutEditContext, LoadoutExport, LoadoutImport, LoadoutImportCode, LoadoutImportShortCode, LoadoutRuntimePanelStats, LoadoutShareCode, LoadoutSimulateBuild, LoadoutStatContext, MasteryNodePool, MasterySummarize, PublishLoadoutShare, PublishLoadoutShareNamed, SummonGetOptions } from '../../wailsjs/go/backend/App'
 import { GetSigilList, GetTraitList, GetCompatibleSecondaryTraits } from '../../wailsjs/go/backend/SigilGen'
 import { groupMasteryNodes, inferMasteryDirection, limitMasteryHashesByRankCaps, resolveMasteryHashes } from '../loadoutMastery'
+import RuntimeMasteryCompare from './RuntimeMasteryCompare.vue'
 import { buildFactorWritePayload, clearFactorSlot, createFactorSlots, factorSlotCount, putBagFactor, putConstructedFactor } from '../loadoutFactorSlots'
 import { formatFinalStat, groupEffectTotals, summarizeTraitLevels } from '../loadoutFinalStats'
 import { resolveVirtualGridWindow } from '../loadoutVirtualGrid'
@@ -2186,6 +2187,7 @@ async function apply() {
           <small v-if="masteryDraftOverflow" class="hint mastery-unlock-warning">越过当前角色强化解锁范围的节点仍保留在可写草稿中；离线属性暂按各阶存档顺序截取到当前容量，非法超量在游戏内的实际生效顺序待实机验证。</small>
 
           <div v-if="masteryExpanded" class="mastery-panel">
+          <RuntimeMasteryCompare :character="charaHash" :save-path="savePath" :draft-hashes="selectedMasteryHashes" :catalog="masteryNodeByHash" />
           <section class="mastery-effect-overview" aria-label="当前专精逐阶效果">
             <header><span><b>当前专精效果</b><small>按真实 3007 节点数量计算：1阶 3 项、2阶 6 项、3阶沿用主方向 6 项</small></span><em>{{ displayedMasteryDirection ? `主方向 · ${masteryDirectionCards.find(item => item.cat === displayedMasteryDirection)?.specialization || displayedMasteryDirection}` : '尚未形成2阶主方向' }}</em></header>
             <div class="mastery-effect-directions">
