@@ -164,6 +164,10 @@ func TestGame211PairedSignatureCoverage(t *testing.T) {
 		sig := exactRuntimePatchPattern(g.Bytes)
 		for _, pos := range guard.operands {
 			clear(sig.Mask[pos : pos+4])
+			clear(sig.Values[pos : pos+4])
+		}
+		if err := validateRuntimePatchPattern(sig); err != nil {
+			t.Fatalf("panel guard %d: %v", guard.index+1, err)
 		}
 		oldHits := findRuntimePatchLocalPatternMatches(sections[0], sig)
 		newHits := findRuntimePatchLocalPatternMatches(sections[1], sig)
@@ -183,6 +187,7 @@ func TestGame211PairedSignatureCoverage(t *testing.T) {
 		for i, fixed := range m {
 			if !fixed {
 				p.Mask[i] = 0
+				p.Values[i] = 0
 			}
 		}
 		return p
