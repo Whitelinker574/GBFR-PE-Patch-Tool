@@ -214,15 +214,18 @@ func TestLegacyRuntimeExecutableErrorRejectsUnknownBuild(t *testing.T) {
 	}
 }
 
-func TestOriginalGame211IsIdentifiedWithoutGrantingRuntimeAccess(t *testing.T) {
+func TestOriginalGame211IsIdentifiedAndSupportedForRuntimeAccess(t *testing.T) {
 	digest := strings.ToLower(naturalDropGame211ExecutableSHA)
-	message := legacyRuntimeExecutableError("实时功能", digest).Error()
-	if isSupportedRuntimeExecutableDigest(digest) {
-		t.Fatal("offline file evidence granted live runtime access")
+	message := legacyRuntimeExecutableError("极沌空域快速等待", digest).Error()
+	if !isSupportedRuntimeExecutableDigest(digest) || !isGame203PlusExecutableDigest(digest) {
+		t.Fatal("verified Steam 2.1.1 executable must be supported for runtime access")
 	}
 	if !strings.HasPrefix(message, "[GBFR_RUNTIME_RECOGNIZED_211]") ||
-		!strings.Contains(message, "Steam 原版 2.1.1") || !strings.Contains(message, "不会连接或写入") {
-		t.Fatalf("known original build is misreported: %q", message)
+		!strings.Contains(message, "Steam 原版 2.1.1") {
+		t.Fatalf("known original build fallback message is misreported: %q", message)
+	}
+	if _, err := confluxTimerManagerPointerRVAForDigest(digest); err == nil || !strings.Contains(err.Error(), "GBFR_RUNTIME_RECOGNIZED_211") {
+		t.Fatalf("unported 2.1.1 conflux timer should fail closed with 2.1.1 code, got: %v", err)
 	}
 }
 

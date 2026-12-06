@@ -266,3 +266,111 @@ func TestSharedMonsterOdNativeTemplateRetainsEnableAndUnsignedCarrySemantics(t *
 		}
 	}
 }
+
+func executeSharedMonster211HpTemplate(t *testing.T, current uint64, damage uint64, scale float64, minimumOne bool) uint64 {
+	t.Helper()
+	h := windows.CurrentProcess()
+	page, err := virtualAllocRemote(h, 0x4000, windows.PAGE_EXECUTE_READWRITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer virtualFreeRemote(h, page)
+	entry, cave, data := page, page+0x800, page+0x2000
+	const sentinel = uint64(0x1122334455667788)
+	// Save RBX/RSI/RDI/XMM6; mov rax, rcx (state ptr); mov rbx, rdx (damage); mov edi, r8d (minimumOne); load sentinel into XMM0/XMM6.
+	wrapper := []byte{
+		0x53, 0x56, 0x57, 0x48, 0x83, 0xEC, 0x10, 0x0F, 0x11, 0x34, 0x24,
+		0x48, 0x89, 0xC8, 0x48, 0x89, 0xD3, 0x44, 0x89, 0xC7, 0x49, 0xBA,
+	}
+	var immediate [8]byte
+	binary.LittleEndian.PutUint64(immediate[:], sentinel)
+	wrapper = append(wrapper, immediate[:]...)
+	wrapper = append(wrapper, 0x66, 0x49, 0x0F, 0x6E, 0xC2, 0x66, 0x49, 0x0F, 0x6E, 0xF2)
+	jump, err := makeRelJump(entry+uintptr(len(wrapper)), cave, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapper = append(wrapper, jump...)
+	continuation := entry + uintptr(len(wrapper))
+	wrapper = append(wrapper, monsterHPShared211Tail...)
+	wrapper = append(wrapper, 0x0F, 0x11, 0x40, 0x20, 0x0F, 0x11, 0x70, 0x30)
+	wrapper = append(wrapper, 0x48, 0x8B, 0x40, 0x10)
+	wrapper = append(wrapper, 0x0F, 0x10, 0x34, 0x24, 0x48, 0x83, 0xC4, 0x10, 0x5F, 0x5E, 0x5B, 0xC3)
+
+	code := sharedMonsterNativeBytes(t, "kMonsterHpShared211Code")
+	if len(code) < 8 || code[len(code)-5] != 0xE9 {
+		t.Fatal("2.1.1 HP template return jump missing")
+	}
+	scaleAt := bytes.Index(code, []byte{0xF2, 0x0F, 0x59, 0x05}) + 4
+	if scaleAt < 4 {
+		t.Fatal("2.1.1 HP template scale displacement missing")
+	}
+	binary.LittleEndian.PutUint32(code[scaleAt:scaleAt+4], uint32(len(code)-(scaleAt+4)))
+	back := int64(continuation) - int64(cave+uintptr(len(code)))
+	if back < math.MinInt32 || back > math.MaxInt32 {
+		t.Fatal("2.1.1 test return out of range")
+	}
+	binary.LittleEndian.PutUint32(code[len(code)-4:], uint32(int32(back)))
+	binary.LittleEndian.PutUint64(immediate[:], math.Float64bits(scale))
+	code = append(code, immediate[:]...)
+	if err := writeCodeMemory(h, entry, wrapper); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCodeMemory(h, cave, code); err != nil {
+		t.Fatal(err)
+	}
+	state := make([]byte, 0x60)
+	binary.LittleEndian.PutUint64(state[16:], current)
+	if err := writeProcessMemory(h, data, unsafe.Pointer(&state[0]), uintptr(len(state))); err != nil {
+		t.Fatal(err)
+	}
+	flag := uintptr(0)
+	if minimumOne {
+		flag = 1
+	}
+	result, _, _ := syscall.SyscallN(entry, data, uintptr(damage), flag)
+	if err := readProcessMemory(h, data, unsafe.Pointer(&state[0]), uintptr(len(state))); err != nil {
+		t.Fatal(err)
+	}
+	if binary.LittleEndian.Uint64(state[0x20:]) != sentinel || binary.LittleEndian.Uint64(state[0x30:]) != sentinel {
+		t.Fatal("2.1.1 HP template clobbered XMM0/XMM6")
+	}
+	if uint64(result) != binary.LittleEndian.Uint64(state[16:]) {
+		t.Fatal("2.1.1 return and stored HP disagree")
+	}
+	return uint64(result)
+}
+
+func TestSharedMonster211HpNativeTemplatePreservesDamageAndRegisters(t *testing.T) {
+	if !bytes.Equal(sharedMonsterNativeBytes(t, "kMonsterHpShared211Original"), monsterHPShared211Original) {
+		t.Fatal("Go/native 2.1.1 HP original differs")
+	}
+	if !bytes.Equal(sharedMonsterNativeBytes(t, "kMonsterHpShared211Tail"), monsterHPShared211Tail) {
+		t.Fatal("Go/native 2.1.1 HP tail differs")
+	}
+	for _, tc := range []struct {
+		current uint64
+		damage  uint64
+		scale   float64
+		minimum bool
+	}{
+		{100, 20, .5, false}, {100, 0, 2, false}, {100, 1, .01, false}, {100, 200, 1, false}, {100, 200, 1, true},
+		{100, 100, 1, false}, {100, 100, 1, true}, {5000000000, 0xF0000000, 1, false}, {5000000000, 0xFFFFFFFF, .5, false},
+		{math.MaxUint64, 30, 2, false}, {100000000000, 0xF0000000, 8, false},
+	} {
+		scaled := uint64(float64(tc.damage) * tc.scale)
+		if tc.damage > 0 && scaled == 0 {
+			scaled = 1
+		}
+		want := uint64(0)
+		if tc.current >= scaled {
+			want = tc.current - scaled
+		}
+		if tc.minimum && want < 1 {
+			want = 1
+		}
+		if got := executeSharedMonster211HpTemplate(t, tc.current, tc.damage, tc.scale, tc.minimum); got != want {
+			t.Fatalf("2.1.1 HP %v => %d want %d", tc, got, want)
+		}
+	}
+}

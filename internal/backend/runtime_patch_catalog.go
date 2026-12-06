@@ -18,6 +18,7 @@ const (
 	game204ExecutableSHA256            = "F827F3C13CAA90B290FAB2FE7E28165A80448FDE0A3F7A96D79DAC6B8343FF2A"
 	game205ExecutableSHA256            = "7189B958FF0FE5238CEA28A2939FFDAD6E3A9ACB14DD274A9FCC8E7E275BD175"
 	game206ExecutableSHA256            = "4B3ACE0FD03DF5D3D08C6453E12DF2279C6259ABF7D2FB3622921FCBEA775145"
+	game211ExecutableSHA256            = naturalDropGame211ExecutableSHA
 	runtimePatchCatalogFeatureCount    = 60
 	runtimePatchDamageCapConflictName  = "damage-cap-display"
 	stableReleaseCandidateWriteEnabled = true
@@ -104,8 +105,9 @@ var runtimePatch205OriginalBytes = map[string][]byte{
 }
 
 type runtimePatchSiteVariant struct {
-	AOB    string
-	Offset int
+	AOB         string
+	Offset      int
+	EnableBytes []byte
 }
 
 var runtimePatch203SiteVariants = map[string]runtimePatchSiteVariant{
@@ -120,6 +122,11 @@ var runtimePatch203SiteVariants = map[string]runtimePatchSiteVariant{
 }
 
 func runtimePatchExpectedOriginalBytes(site RuntimePatchSite, executableDigest string) []byte {
+	if strings.EqualFold(executableDigest, game211ExecutableSHA256) {
+		if original, ok := runtimePatch211OriginalBytes[site.Symbol]; ok {
+			return append([]byte(nil), original...)
+		}
+	}
 	if strings.EqualFold(executableDigest, game206ExecutableSHA256) {
 		if original, ok := runtimePatch206OriginalBytes[site.Symbol]; ok {
 			return append([]byte(nil), original...)
@@ -148,7 +155,30 @@ func runtimePatchSiteForExecutable(site RuntimePatchSite, executableDigest strin
 	if !strings.EqualFold(executableDigest, game203ExecutableSHA256) &&
 		!strings.EqualFold(executableDigest, game204ExecutableSHA256) &&
 		!strings.EqualFold(executableDigest, game205ExecutableSHA256) &&
-		!strings.EqualFold(executableDigest, game206ExecutableSHA256) {
+		!strings.EqualFold(executableDigest, game206ExecutableSHA256) &&
+		!strings.EqualFold(executableDigest, game211ExecutableSHA256) {
+		return resolved, nil
+	}
+	if strings.EqualFold(executableDigest, game211ExecutableSHA256) {
+		if variant, exists := runtimePatch211SiteVariants[site.Symbol]; exists {
+			if variant.AOB != "" {
+				pattern, err := parseRuntimePatchPattern(variant.AOB)
+				if err != nil {
+					return RuntimePatchSite{}, fmt.Errorf("parse RuntimePatch 2.1.1 variant %s: %w", site.Symbol, err)
+				}
+				resolved.AOB = canonicalRuntimePatchAOB(pattern)
+				resolved.Offset = variant.Offset
+				resolved.PatternValues = append([]byte(nil), pattern.Values...)
+				resolved.PatternMasks = append([]byte(nil), pattern.Mask...)
+			}
+			if len(variant.EnableBytes) > 0 {
+				resolved.EnableBytes = append([]byte(nil), variant.EnableBytes...)
+			}
+		}
+		resolved.ExpectedOriginalBytes = runtimePatchExpectedOriginalBytes(site, executableDigest)
+		if len(resolved.DisableBytes) != 0 {
+			resolved.DisableBytes = append([]byte(nil), resolved.ExpectedOriginalBytes...)
+		}
 		return resolved, nil
 	}
 	if variant, exists := runtimePatch203SiteVariants[site.Symbol]; exists {
@@ -178,6 +208,86 @@ var runtimePatch206OriginalBytes = map[string][]byte{
 	"GBFR_PATCH_014_1": {0xC5, 0xFA, 0x59, 0x0D, 0x0E, 0x05, 0xA8, 0x02},
 	"GBFR_PATCH_028_1": {0xC5, 0xFA, 0x59, 0x0D, 0x2A, 0x71, 0x31, 0x05},
 	"GBFR_PATCH_035_1": {0xC5, 0xFA, 0x59, 0x0D, 0x14, 0x9A, 0x03, 0x02},
+}
+
+var runtimePatch211OriginalBytes = map[string][]byte{
+	"GBFR_PATCH_007_1": {0x0F, 0x84, 0x50, 0x01, 0x00, 0x00},
+	"GBFR_PATCH_013_1": {0x8B, 0x86, 0x7C, 0xCE, 0x01, 0x00},
+	"GBFR_PATCH_014_1": {0xC5, 0xFA, 0x59, 0x0D, 0x7E, 0xA5, 0xAD, 0x02},
+	"GBFR_PATCH_019_1": {0x03, 0x9E, 0x48, 0xCE, 0x01, 0x00},
+	"GBFR_PATCH_028_1": {0xC5, 0xFA, 0x59, 0x0D, 0x89, 0x50, 0x3D, 0x05},
+	"GBFR_PATCH_030_1": {0xC5, 0xFA, 0x2C, 0xBE, 0xD4, 0xD0, 0x01, 0x00},
+	"GBFR_PATCH_035_1": {0xC5, 0xFA, 0x59, 0x0D, 0xE4, 0xD9, 0x07, 0x02},
+	"GBFR_PATCH_041_1": {0x0F, 0x87, 0x86, 0x00, 0x00, 0x00},
+	"GBFR_PATCH_045_1": {0x8B, 0xAC, 0xAF, 0xD0, 0x1C, 0x00, 0x00},
+	"GBFR_PATCH_045_3": {0x0F, 0x8C, 0x9C, 0xFE, 0xFF, 0xFF},
+	"GBFR_PATCH_054_5": {0x41, 0xF7, 0xDE},
+	"GBFR_PATCH_054_7": {0x44, 0x8B, 0x70, 0x24},
+	"GBFR_PATCH_056_1": {0x0F, 0x8E, 0x26, 0xFF, 0xFF, 0xFF},
+	"GBFR_PATCH_056_2": {0x41, 0x29, 0x46, 0x24},
+	"GBFR_PATCH_060_1": {0xC5, 0xFA, 0x59, 0x05, 0xBA, 0xBF, 0x3C, 0x05},
+}
+
+var runtimePatch211SiteVariants = map[string]runtimePatchSiteVariant{
+	"GBFR_PATCH_022_1": {
+		AOB:    "C5 EA 58 C0 C5 FA 11 86 1C CF 01 00 C5 F8 2E C8 76 ?? C7 86 1C CF 01 00 00 00 00 00 8B 8E 50 CE 01 00 85 C9 0F 84",
+		Offset: 0,
+	},
+	"GBFR_PATCH_026_1": {
+		AOB:    "C5 EA 58 C0 C5 FA 11 86 0C CF 01 00 C5 F8 2E C8 0F 86 ?? ?? ?? ?? C7 86 0C CF 01 00 00 00 00 00 E9 ?? ?? ?? ?? 4C 3B 48 68",
+		Offset: 0,
+	},
+	"GBFR_PATCH_032_1": {
+		AOB:    "C5 F2 5C C0 C5 FA 11 86 0C D0 01 00 C5 F0 57 C9 C5 F8 2E C8 0F 86 ?? ?? ?? ?? C7 86 0C D0 01 00 00 00 00 00 E9",
+		Offset: 0,
+	},
+	"GBFR_PATCH_045_1": {
+		AOB:         "8B AC AF D0 1C 00 00 4C 89 F9 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 49 89 C5 48 8B 88 D8 BB 00 00",
+		Offset:      0,
+		EnableBytes: []byte{0x31, 0xED, 0x90, 0x90, 0x90, 0x90, 0x90},
+	},
+	"GBFR_PATCH_045_2": {
+		AOB:    "48 8B 8D ?? ?? ?? ?? C6 84 01 CC 1C 00 00 01 41 0F B6 C5 B9 04 00 00 00 29 C1",
+		Offset: 14,
+	},
+	"GBFR_PATCH_045_3": {
+		AOB:    "44 39 AF B0 1F 00 00 0F 8C 9C FE FF FF 48 8B 44 24 68 41 8B 94 84 80 02 00 00",
+		Offset: 7,
+	},
+	"GBFR_PATCH_051_1": {
+		AOB:    "48 83 EC 28 48 8B 0D ?? ?? ?? ?? 48 8D 54 24 24 E8 ?? ?? ?? ?? 8B 4C 24 24 89 C8 C1 E8 14 89 C2 80 E2 0F 80 FA 06 74 63",
+		Offset: 0,
+	},
+	"GBFR_PATCH_054_5": {
+		AOB:         "41 F7 DE 48 8B 4C 24 70 44 89 F2 41 B0 FF E8 ?? ?? ?? ?? 4C 8B BE",
+		Offset:      0,
+		EnableBytes: []byte{0x4D, 0x31, 0xF6},
+	},
+	"GBFR_PATCH_054_7": {
+		EnableBytes: []byte{0x4D, 0x31, 0xF6, 0x90},
+	},
+	"GBFR_PATCH_055_1": {
+		AOB:    "31 D2 41 F7 F1 44 29 C2 0F 9D C0 39 CA 0F 9C C1 20 C1 0F B6 C1 89 85",
+		Offset: 16,
+	},
+	"GBFR_PATCH_056_1": {
+		AOB:         "48 8B 82 58 51 00 00 48 8B 00 8B 10 B8 02 00 00 00 39 CA 0F 8E ?? ?? ?? ?? B8 03 00 00 00 C3",
+		Offset:      19,
+		EnableBytes: []byte{0xE9, 0x27, 0xFF, 0xFF, 0xFF, 0x90},
+	},
+	"GBFR_PATCH_056_2": {
+		AOB:         "49 8D 4E 24 B8 FF E0 F5 05 41 29 46 24 E8 ?? ?? ?? ?? 41 8B 7E 24",
+		Offset:      9,
+		EnableBytes: []byte{0x90, 0x90, 0x90, 0x90},
+	},
+	"GBFR_PATCH_056_4": {
+		AOB:    "49 8B 8E 58 51 00 00 B8 2C 02 00 00 48 03 01 8B 00 85 C0 74 0B 49 8D 4E 24 29 01 E8",
+		Offset: 25,
+	},
+	"GBFR_PATCH_060_1": {
+		AOB:    "4C 8B 25 ?? ?? ?? ?? C5 FA 10 05 ?? ?? ?? ?? C5 FA 59 05 ?? ?? ?? ?? C4 C1 7A 10 8C 24 ?? ?? 00 00 C5 FA 10 35 ?? ?? ?? ?? C5 F8 2E F1 C5 F8 28 D0 0F 86",
+		Offset: 15,
+	},
 }
 
 func decodeRuntimePatchCatalog(raw []byte) (*RuntimePatchCatalog, error) {

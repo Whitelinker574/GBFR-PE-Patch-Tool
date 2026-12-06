@@ -69,8 +69,11 @@ func TestNaturalDrop211BonusPreviewMatchesInstalledTables(t *testing.T) {
 }
 
 func TestNaturalDrop211BundleUsesExactTablesAndPreservesNewRewards(t *testing.T) {
-	if isSupportedRuntimeExecutableDigest(naturalDropGame211ExecutableSHA) {
-		t.Fatal("offline support must not enable live attachment")
+	if !isSupportedRuntimeExecutableDigest(naturalDropGame211ExecutableSHA) {
+		t.Fatal("verified Steam 2.1.1 executable should be recognized for live runtime support")
+	}
+	if isSupportedRuntimeExecutableDigest(strings.Repeat("0", 64)) {
+		t.Fatal("unverified executable digest must not be granted live attachment")
 	}
 	source, statuses, err := loadNaturalDropTables("", true, naturalDropGame211Version)
 	if err != nil || len(statuses) != 3 {

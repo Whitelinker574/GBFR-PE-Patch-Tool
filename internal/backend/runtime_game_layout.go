@@ -79,6 +79,16 @@ var runtimeGameLayouts = [...]runtimeGameLayout{
 		SaveFunctionRVA: 0x798400, PartyCharaPowerRVA: 0x7C23F78, SummonInventoryPtrRVA: 0x7C23448,
 		SpatialGravityRVA: 0x39DAAA4, InventoryMaterialRVA: 0x34F8C1,
 	},
+	{
+		Version:         "2.1.1",
+		PartyPointerRVA: 0x2319340, PartySlotTableRVA: 0x712F960,
+		PartyHandleTableRVA: 0x712F900, PartyEntityTableRVA: 0x711A548,
+		PartyHandleRootOffset: 0x58,
+		SelectedMaterialRVA:   0x3FDCD23, SelectedKeyItemRVA: 0x3FB1A8C,
+		SigilHookRVA: 0x33FCA7, WrightstoneHookRVA: 0x35C9F4, WeaponHookRVA: 0x41D71EC,
+		SaveFunctionRVA: 0x7AB730, PartyCharaPowerRVA: 0x7D284F8, SummonInventoryPtrRVA: 0x7D28C10,
+		SpatialGravityRVA: 0x3A5EC64, InventoryMaterialRVA: 0x351171,
+	},
 }
 
 func isKnownRuntimeGameLayout(candidate runtimeGameLayout) bool {
@@ -146,7 +156,14 @@ func runtimeGameLayoutForWrightstoneHook(moduleBase, address uintptr, digests ..
 }
 
 func runtimeLayoutMatchesDigest(version, digest string) bool {
-	identities := map[string]string{"2.0.2": runtimePatchCatalogGameSHA256, "2.0.3": game203ExecutableSHA256, "2.0.4": game204ExecutableSHA256, "2.0.5": game205ExecutableSHA256, "2.0.6": game206ExecutableSHA256}
+	identities := map[string]string{
+		"2.0.2": runtimePatchCatalogGameSHA256,
+		"2.0.3": game203ExecutableSHA256,
+		"2.0.4": game204ExecutableSHA256,
+		"2.0.5": game205ExecutableSHA256,
+		"2.0.6": game206ExecutableSHA256,
+		"2.1.1": game211ExecutableSHA256,
+	}
 	want, ok := identities[version]
 	return ok && strings.EqualFold(want, digest)
 }

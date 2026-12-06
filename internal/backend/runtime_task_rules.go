@@ -36,6 +36,9 @@ var (
 )
 
 func taskScoreRVAForDigest(digest string) uintptr {
+	if strings.EqualFold(digest, game211ExecutableSHA256) {
+		return 0x2022D59
+	}
 	if strings.EqualFold(digest, game206ExecutableSHA256) {
 		return 0x1FDAA79
 	}
@@ -49,6 +52,9 @@ func taskScoreRVAForDigest(digest string) uintptr {
 }
 
 func taskSideQuestRVAForDigest(index int, digest string) uintptr {
+	if strings.EqualFold(digest, game211ExecutableSHA256) {
+		return []uintptr{0xBCF74C, 0xBCF0A2}[index]
+	}
 	if strings.EqualFold(digest, game206ExecutableSHA256) {
 		return []uintptr{0xBACD1C, 0xBAC672}[index]
 	}

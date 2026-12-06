@@ -58,6 +58,8 @@ func runtimeSpatialJumpRVAs(layout runtimeGameLayout) (uintptr, uintptr, bool) {
 		return 0x1FA11CA, 0x1FA11FC, true
 	case "2.0.6":
 		return 0x1FA17EA, 0x1FA181C, true
+	case "2.1.1":
+		return 0x1FE8F5A, 0x1FE8F8C, true
 	default:
 		return 0, 0, false
 	}
@@ -71,12 +73,29 @@ func runtimeSpatialJumpAddresses(moduleBase uintptr, layout runtimeGameLayout) (
 	return moduleBase + gateRVA, moduleBase + checkRVA, nil
 }
 
+func runtimeSpatialJumpGateContextForLayout(layout runtimeGameLayout) []byte {
+	context := append([]byte(nil), runtimeSpatialJumpGateContext...)
+	if layout.Version == "2.1.1" {
+		// In 2.1.1 the character subobject field moved from +0x5D40 to +0x5E10.
+		context[12] = 0x10
+		context[13] = 0x5E
+	}
+	return context
+}
+
 func runtimeSpatialJumpCheckContextForLayout(layout runtimeGameLayout) []byte {
 	context := append([]byte(nil), runtimeSpatialJumpCheckContext...)
 	if layout.Version == "2.0.6" {
 		// 0x1FA1817 calls 0x21D5980 in the verified 2.0.6 executable.
 		// The 2.0.3/2.0.4 displacement is not byte-identical after relocation.
 		context[18] = 0x64
+	}
+	if layout.Version == "2.1.1" {
+		// 0x1FE8F87 calls 0x2223380 (disp32 = 0x0023A3F4) in the verified 2.1.1 executable.
+		context[18] = 0xF4
+		context[19] = 0xA3
+		context[20] = 0x23
+		context[21] = 0x00
 	}
 	return context
 }
@@ -121,7 +140,7 @@ func validateRuntimeSpatialJumpLease(lease runtimePatchPatchLease, owner string,
 func prepareRuntimeSpatialJumpSites(memory runtimePatchMemory, moduleBase, moduleEnd uintptr, layout runtimeGameLayout) ([]runtimePatchPatchSiteLease, error) {
 	_, _, ok := runtimeSpatialJumpRVAs(layout)
 	if !ok {
-		return nil, fmt.Errorf("%s", runtimePatchMonitorText("连续跳跃已完成 GAME 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 双入口标定", "Continuous jump is calibrated for GAME 2.0.3/2.0.4/2.0.5/2.0.6"))
+		return nil, fmt.Errorf("%s", runtimePatchMonitorText("连续跳跃已完成 GAME 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 双入口标定", "Continuous jump is calibrated for GAME 2.0.3/2.0.4/2.0.5/2.0.6/2.1.1"))
 	}
 	gate, check, err := runtimeSpatialJumpAddresses(moduleBase, layout)
 	if err != nil {
@@ -136,7 +155,7 @@ func prepareRuntimeSpatialJumpSites(memory runtimePatchMemory, moduleBase, modul
 		patch       []byte
 	}
 	definitions := []definition{
-		{name: "状态前置判定", address: gate, contextBack: 7, context: runtimeSpatialJumpGateContext, original: runtimeSpatialJumpGateOriginal, patch: runtimeSpatialJumpGatePatch},
+		{name: "状态前置判定", address: gate, contextBack: 7, context: runtimeSpatialJumpGateContextForLayout(layout), original: runtimeSpatialJumpGateOriginal, patch: runtimeSpatialJumpGatePatch},
 		{name: "动作条件判定", address: check, contextBack: 22, context: runtimeSpatialJumpCheckContextForLayout(layout), original: runtimeSpatialJumpCheckOriginal, patch: runtimeSpatialJumpCheckPatch},
 	}
 	sites := make([]runtimePatchPatchSiteLease, 0, len(definitions))
@@ -156,7 +175,7 @@ func prepareRuntimeSpatialJumpSites(memory runtimePatchMemory, moduleBase, modul
 		}
 		context, err := memory.ReadCode(definition.address-definition.contextBack, len(definition.context))
 		if err != nil || !bytes.Equal(context, definition.context) {
-			return nil, fmt.Errorf("%s", runtimePatchMonitorText("连续跳跃入口上下文与当前 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 动作函数不一致", "The continuous-jump context does not match the current 2.0.3/2.0.4/2.0.5/2.0.6 action function"))
+			return nil, fmt.Errorf("%s", runtimePatchMonitorText("连续跳跃入口上下文与当前 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 动作函数不一致", "The continuous-jump context does not match the current 2.0.3/2.0.4/2.0.5/2.0.6/2.1.1 action function"))
 		}
 		sites = append(sites, runtimePatchPatchSiteLease{
 			Address: definition.address, RVA: uint64(definition.address - moduleBase),
@@ -182,7 +201,7 @@ func readRuntimeSpatialJumpStatus(memory runtimePatchMemory, moduleBase uintptr,
 		return status
 	}
 	if !ok {
-		status.Error = runtimePatchMonitorText("连续跳跃已完成 GAME 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 双入口标定", "Continuous jump is calibrated for GAME 2.0.3/2.0.4/2.0.5/2.0.6")
+		status.Error = runtimePatchMonitorText("连续跳跃已完成 GAME 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 双入口标定", "Continuous jump is calibrated for GAME 2.0.3/2.0.4/2.0.5/2.0.6/2.1.1")
 		return status
 	}
 	if lease != nil {

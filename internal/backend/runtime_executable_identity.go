@@ -55,22 +55,26 @@ func runtimeExecutableDigestForHandle(handle windows.Handle) (string, error) {
 
 func legacyRuntimeExecutableError(featureName, digest string) error {
 	if strings.EqualFold(digest, naturalDropGame211ExecutableSHA) {
-		return fmt.Errorf("[%s] 已识别到 Steam 原版 2.1.1；%s的此项操作不会连接或写入；独立只读入口和离线存档编辑不受影响。", runtimeRecognized211Code, featureName)
+		return fmt.Errorf("[%s] 已识别到 Steam 原版 2.1.1；%s的此项操作在 2.1.1 上尚未开放写入，其余已验证的实时写入与离线存档功能不受影响。", runtimeRecognized211Code, featureName)
 	}
-	return fmt.Errorf("[%s] %s仅支持已识别的游戏 2.0.2 / 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 可执行文件；当前游戏版本不会连接或写入", runtimeUnknownExeErrorCode, featureName)
+	return fmt.Errorf("[%s] %s仅支持已识别的游戏 2.0.2 / 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 可执行文件；当前游戏版本不会连接或写入", runtimeUnknownExeErrorCode, featureName)
 }
 
 func isSupportedRuntimeExecutableDigest(digest string) bool {
 	return strings.EqualFold(digest, runtimePatchCatalogGameSHA256) ||
 		strings.EqualFold(digest, game203ExecutableSHA256) ||
 		strings.EqualFold(digest, game204ExecutableSHA256) ||
-		strings.EqualFold(digest, game205ExecutableSHA256) || strings.EqualFold(digest, game206ExecutableSHA256)
+		strings.EqualFold(digest, game205ExecutableSHA256) ||
+		strings.EqualFold(digest, game206ExecutableSHA256) ||
+		strings.EqualFold(digest, game211ExecutableSHA256)
 }
 
 func isGame203PlusExecutableDigest(digest string) bool {
 	return strings.EqualFold(digest, game203ExecutableSHA256) ||
 		strings.EqualFold(digest, game204ExecutableSHA256) ||
-		strings.EqualFold(digest, game205ExecutableSHA256) || strings.EqualFold(digest, game206ExecutableSHA256)
+		strings.EqualFold(digest, game205ExecutableSHA256) ||
+		strings.EqualFold(digest, game206ExecutableSHA256) ||
+		strings.EqualFold(digest, game211ExecutableSHA256)
 }
 
 func verifyLegacyRuntimeExecutableHandle(handle windows.Handle, featureName string) error {

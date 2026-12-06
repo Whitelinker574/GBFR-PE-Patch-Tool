@@ -84,11 +84,14 @@ var odRateInlineOriginal = []byte{
 }
 
 func (a *App) prepareOdRateInlineAuxiliaryHook() (*monsterEnhanceAuxPreflight, error) {
+	if strings.EqualFold(a.runtimePatchVerifiedDigest, game211ExecutableSHA256) {
+		return a.prepareOdRate211Auxiliaries()
+	}
 	if strings.EqualFold(a.runtimePatchVerifiedDigest, game206ExecutableSHA256) {
 		return a.prepareOdRate206Auxiliaries()
 	}
 	if !isGame203PlusExecutableDigest(a.runtimePatchVerifiedDigest) {
-		return nil, fmt.Errorf("巴布类首领 OD 辅助路径仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6")
+		return nil, fmt.Errorf("巴布类首领 OD 辅助路径仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1")
 	}
 	rva := uintptr(0x2B3E7DE)
 	if strings.EqualFold(a.runtimePatchVerifiedDigest, game204ExecutableSHA256) {

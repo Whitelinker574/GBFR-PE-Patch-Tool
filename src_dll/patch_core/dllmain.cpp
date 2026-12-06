@@ -588,9 +588,21 @@ static lm_address_t MonsterPatchRva206(const char* id)
  return LM_ADDRESS_BAD;
 }
 
+static lm_address_t MonsterPatchRva211(const char* id)
+{
+ if (strcmp(id,"monster_hp")==0) return 0x1FBD2F0;
+ if (strcmp(id,"monster_damage_new")==0) return 0x1FBD2E0;
+ if (strcmp(id,"monster_stun")==0) return 0xB44F48;
+ if (strcmp(id,"overdrive_state")==0) return 0x23159B6;
+ if (strcmp(id,"od_rate")==0) return 0x2315E80;
+ if (strcmp(id,"inventory_set_45")==0) return 0x351171;
+ return LM_ADDRESS_BAD;
+}
+
 static lm_size_t MonsterPatchCaveSize(const char* id)
 {
-    if (strcmp(id, "monster_hp_shared_206") == 0 || strcmp(id, "od_shared_206") == 0) return 128;
+    if (strcmp(id, "monster_hp_shared_206") == 0 || strcmp(id, "od_shared_206") == 0 ||
+        strcmp(id, "monster_hp_shared_211") == 0 || strcmp(id, "od_shared_211") == 0) return 128;
     if (strcmp(id, "monster_damage_new") == 0) return 512;
     if (strcmp(id, "monster_damage") == 0) return 192;
     if (strcmp(id, "overdrive_state") == 0) return 128;
@@ -1395,15 +1407,15 @@ static bool PatchOdRateHookInline(lm_address_t target, const lm_byte_t* epilogue
 
 #include "monster_shared_206_templates.h"
 
-static bool PatchSharedMonster206(const lm_module_t& module, bool od, bool install, wchar_t* message, size_t messageSize)
+static bool PatchSharedMonsterForVersion(const lm_module_t& module, bool is211, bool od, bool install, wchar_t* message, size_t messageSize)
 {
-    const lm_address_t rva = od ? 0x3AB6460 : 0x3AB7920;
-    const auto original = od ? kMonsterOdShared206Original : kMonsterHpShared206Original;
-    const size_t originalSize = od ? sizeof(kMonsterOdShared206Original) : sizeof(kMonsterHpShared206Original);
+    const lm_address_t rva = is211 ? (od ? 0x3B40CF0 : 0x3B42191) : (od ? 0x3AB6460 : 0x3AB7920);
+    const auto original = od ? kMonsterOdShared206Original : (is211 ? kMonsterHpShared211Original : kMonsterHpShared206Original);
+    const size_t originalSize = od ? sizeof(kMonsterOdShared206Original) : (is211 ? sizeof(kMonsterHpShared211Original) : sizeof(kMonsterHpShared206Original));
     const lm_byte_t odPrefix[] = {0x80,0x78,0x50,0x00,0x74,0x13};
     const lm_byte_t odTail[] = {0x48,0x83,0xC4,0x20,0x5B,0x5F,0x5E,0xC3};
-    const auto tail = od ? odTail : kMonsterHpShared206Tail;
-    const size_t tailSize = od ? sizeof(odTail) : sizeof(kMonsterHpShared206Tail);
+    const auto tail = od ? odTail : (is211 ? kMonsterHpShared211Tail : kMonsterHpShared206Tail);
+    const size_t tailSize = od ? sizeof(odTail) : (is211 ? sizeof(kMonsterHpShared211Tail) : sizeof(kMonsterHpShared206Tail));
     if (rva + originalSize + tailSize > module.size) return false;
     const lm_address_t target = module.base + rva;
     lm_byte_t current[32]{}, actualTail[32]{}, prefix[6]{};
@@ -1413,15 +1425,16 @@ static bool PatchSharedMonster206(const lm_module_t& module, bool od, bool insta
     { swprintf_s(message,messageSize,L"dual-boss entry context mismatch"); return false; }
     if (current[0]==0xE9)
     {
-        if (IsMarkedMonsterHook(target,od?"od_shared_206":"monster_hp_shared_206")) return true;
+        const char* caveId = is211 ? (od ? "od_shared_211" : "monster_hp_shared_211") : (od ? "od_shared_206" : "monster_hp_shared_206");
+        if (IsMarkedMonsterHook(target,caveId)) return true;
         swprintf_s(message,messageSize,L"dual-boss entry belongs to another tool"); return false;
     }
     if (!BytesEqual(current,original,originalSize))
     { swprintf_s(message,messageSize,L"dual-boss original bytes mismatch"); return false; }
     if (!install) return true;
 
-    const auto codeTemplate = od ? kMonsterOdShared206Code : kMonsterHpShared206Code;
-    const size_t codeSize = od ? sizeof(kMonsterOdShared206Code) : sizeof(kMonsterHpShared206Code);
+    const auto codeTemplate = od ? kMonsterOdShared206Code : (is211 ? kMonsterHpShared211Code : kMonsterHpShared206Code);
+    const size_t codeSize = od ? sizeof(kMonsterOdShared206Code) : (is211 ? sizeof(kMonsterHpShared211Code) : sizeof(kMonsterHpShared206Code));
     lm_address_t cave = AllocNear(target,128);
     if(cave==LM_ADDRESS_BAD) { swprintf_s(message,messageSize,L"dual-boss cave allocation failed"); return false; }
     lm_byte_t code[128]{};
@@ -1460,19 +1473,33 @@ static bool PatchSharedMonster206(const lm_module_t& module, bool od, bool insta
     return true;
 }
 
+static bool PatchSharedMonster206(const lm_module_t& module, bool od, bool install, wchar_t* message, size_t messageSize)
+{
+    return PatchSharedMonsterForVersion(module, false, od, install, message, messageSize);
+}
+
+static bool PatchSharedMonster211(const lm_module_t& module, bool od, bool install, wchar_t* message, size_t messageSize)
+{
+    return PatchSharedMonsterForVersion(module, true, od, install, message, messageSize);
+}
+
 static bool PatchAllOdInlineHooks(const lm_module_t& module, lm_address_t mainRva, wchar_t* message, size_t messageSize)
 {
  static const lm_byte_t beelTail[] = {0x48,0x83,0xC4,0x20,0x5B,0x5F,0x5E,0xC3};
  static const lm_byte_t generalTail[] = {0x48,0x83,0xC4,0x28,0x5F,0x5E,0xC3};
  lm_address_t beelRva = LM_ADDRESS_BAD;
+ lm_address_t generalRva = 0x2AAC2F2;
+ bool hasShared = false;
+ bool is211 = false;
  if (mainRva==0x22C5E50) beelRva=0x2B3E7DE;
  else if(mainRva==0x22C6DF0) beelRva=0x2B3F77E;
  else if(mainRva==0x22C6FD0) beelRva=0x2B3F92E;
- else if(mainRva==0x22C75F0) beelRva=0x2B3FFFE;
+ else if(mainRva==0x22C75F0) { beelRva=0x2B3FFFE; generalRva=0x2AAC2F2; hasShared=true; }
+ else if(mainRva==0x2315E80) { beelRva=0x2B9EFCE; generalRva=0x2B0B142; hasShared=true; is211=true; }
  if(beelRva==LM_ADDRESS_BAD) { swprintf_s(message,messageSize,L"OD layout is not recognised"); return false; }
- const lm_address_t rvas[] = {beelRva,0x2AAC2F2};
- const size_t count = mainRva==0x22C75F0 ? 2 : 1;
- if(mainRva==0x22C75F0 && !PatchSharedMonster206(module,true,false,message,messageSize)) return false;
+ const lm_address_t rvas[] = {beelRva,generalRva};
+ const size_t count = hasShared ? 2 : 1;
+ if(hasShared && !PatchSharedMonsterForVersion(module,is211,true,false,message,messageSize)) return false;
  bool installed[2]{};
  // Validate every entry and its complete stack epilogue before writing any.
  for(size_t n=0;n<count;++n) {
@@ -1500,7 +1527,7 @@ static bool PatchAllOdInlineHooks(const lm_module_t& module, lm_address_t mainRv
   if(installed[n]) continue;
   if(!PatchOdRateHookInline(module.base+rvas[n],n==0?beelTail:generalTail,n==0?sizeof(beelTail):sizeof(generalTail),message,messageSize)) return false;
  }
- return mainRva!=0x22C75F0 || PatchSharedMonster206(module,true,true,message,messageSize);
+ return !hasShared || PatchSharedMonsterForVersion(module,is211,true,true,message,messageSize);
 }
 
 static bool PatchOdRateHook(lm_address_t target, wchar_t* message, size_t messageSize)
@@ -2032,13 +2059,16 @@ struct VirtualSigilRuntimeLayout
     lm_address_t getGemDataRva;
     lm_address_t systemDataGlobalRva;
     lm_address_t statusManagerGlobalRva;
+    uint32_t traitFetchOffset;
+    uint32_t statusCharacterHashOffset;
 };
 static constexpr VirtualSigilRuntimeLayout kVirtualSigilRuntimeLayouts[] = {
-    { L"2.0.2", 0x00A25484, 0x00A26096, 0x00A260AE, 0x00A260F0, 0x00A2C610, 0x07C20940, 0x07C24980 },
-    { L"2.0.3", 0x00A1EBE4, 0x00A1F7F6, 0x00A1F80E, 0x00A1F850, 0x00A25D70, 0x07C1D900, 0x07C21940 },
-    { L"2.0.4", 0x00A1FB84, 0x00A20796, 0x00A207AE, 0x00A207F0, 0x00A26D10, 0x07C1EB80, 0x07C22BC0 },
-    { L"2.0.5", 0x00A1F594, 0x00A201A6, 0x00A201BE, 0x00A20200, 0x00A26720, 0x07C1EE00, 0x07C22E40 },
-    { L"2.0.6", 0x00A1F984, 0x00A20596, 0x00A205AE, 0x00A205F0, 0x00A26B10, 0x07C1FE40, 0x07C23E80 },
+    { L"2.0.2", 0x00A25484, 0x00A26096, 0x00A260AE, 0x00A260F0, 0x00A2C610, 0x07C20940, 0x07C24980, 0x5E80, 0x5EA8 },
+    { L"2.0.3", 0x00A1EBE4, 0x00A1F7F6, 0x00A1F80E, 0x00A1F850, 0x00A25D70, 0x07C1D900, 0x07C21940, 0x5E80, 0x5EA8 },
+    { L"2.0.4", 0x00A1FB84, 0x00A20796, 0x00A207AE, 0x00A207F0, 0x00A26D10, 0x07C1EB80, 0x07C22BC0, 0x5E80, 0x5EA8 },
+    { L"2.0.5", 0x00A1F594, 0x00A201A6, 0x00A201BE, 0x00A20200, 0x00A26720, 0x07C1EE00, 0x07C22E40, 0x5E80, 0x5EA8 },
+    { L"2.0.6", 0x00A1F984, 0x00A20596, 0x00A205AE, 0x00A205F0, 0x00A26B10, 0x07C1FE40, 0x07C23E80, 0x5E80, 0x5EA8 },
+    { L"2.1.1", 0x00A3CE44, 0x00A3DA56, 0x00A3DA6E, 0x00A3DAB0, 0x00A44170, 0x07D24178, 0x07D28478, 0x5EC0, 0x5EE8 },
 };
 static constexpr int kNativeSigilSlots = 13;
 static constexpr int kMainGemCapacity = 5100;
@@ -2047,6 +2077,12 @@ static constexpr uint32_t kUnwornCharacterHash = 0x887AE0B0;
 static constexpr uint32_t kLocalPlayerStatusKey = 0xDBD9A18D;
 static const lm_byte_t kTraitFetchOriginal[] = { 0x84, 0xDB, 0x74, 0x3E, 0x49, 0x8B, 0x87, 0x80, 0x5E, 0x00, 0x00 };
 static const lm_byte_t kGetterOriginal[] = { 0x55, 0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28 };
+
+static void BuildTraitFetchOriginal(uint32_t fetchOffset, lm_byte_t out[sizeof(kTraitFetchOriginal)])
+{
+    memcpy(out, kTraitFetchOriginal, sizeof(kTraitFetchOriginal));
+    memcpy(out + 7, &fetchOffset, sizeof(fetchOffset));
+}
 static SRWLOCK g_virtualSigilLock = SRWLOCK_INIT;
 static std::unordered_map<uint32_t, std::array<VirtualSigilConfigEntry, 8>> g_virtualSigils;
 static uint32_t g_virtualSlotCount = 4;
@@ -2184,9 +2220,11 @@ static bool ReadVirtualSigilStatusFields(uintptr_t status, uint32_t& characterHa
 {
     __try
     {
-        if (!status || !MemoryRegionAllows(status + 0x5EA8, 8, false)) return false;
-        characterHash = *reinterpret_cast<uint32_t*>(status + 0x5EA8);
-        contextMode = *reinterpret_cast<int*>(status + 0x5EAC);
+        if (!status || !g_virtualLayout) return false;
+        const uintptr_t hashOffset = g_virtualLayout->statusCharacterHashOffset;
+        if (!MemoryRegionAllows(status + hashOffset, 8, false)) return false;
+        characterHash = *reinterpret_cast<uint32_t*>(status + hashOffset);
+        contextMode = *reinterpret_cast<int*>(status + hashOffset + 4);
         return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -2233,10 +2271,12 @@ static uint8_t GetGemDataDetour(uintptr_t status, int slotIndex, uintptr_t outpu
     return finish(WriteVirtualSigilOutput(output, gem) ? 1 : 0);
 }
 
-static bool InstallVirtualTraitFetchHook(lm_address_t target, lm_address_t callPath, uint8_t expandedSlots, wchar_t* message, size_t messageSize)
+static bool InstallVirtualTraitFetchHook(lm_address_t target, lm_address_t callPath, uint32_t fetchOffset, uint8_t expandedSlots, wchar_t* message, size_t messageSize)
 {
+    lm_byte_t expectedOriginal[sizeof(kTraitFetchOriginal)]{};
+    BuildTraitFetchOriginal(fetchOffset, expectedOriginal);
     lm_byte_t current[sizeof(kTraitFetchOriginal)]{};
-    if (LM_ReadMemory(target, current, sizeof(current)) != sizeof(current) || !BytesEqual(current, kTraitFetchOriginal, sizeof(current)))
+    if (LM_ReadMemory(target, current, sizeof(current)) != sizeof(current) || !BytesEqual(current, expectedOriginal, sizeof(current)))
     {
         swprintf_s(message, messageSize, L"virtual sigil trait-fetch preflight failed");
         return false;
@@ -2267,7 +2307,7 @@ static bool InstallVirtualTraitFetchHook(lm_address_t target, lm_address_t callP
     code[i++] = 0xFF; code[i++] = 0xE0; // jmp callPath for native bl == 0
     size_t nativeNonzeroOffset = i;
     code[i++] = 0x49; code[i++] = 0x8B; code[i++] = 0x87;
-    code[i++] = 0x80; code[i++] = 0x5E; code[i++] = 0x00; code[i++] = 0x00; // mov rax,[r15+0x5e80]
+    memcpy(code + i, &fetchOffset, sizeof(fetchOffset)); i += sizeof(fetchOffset); // mov rax,[r15+fetchOffset]
     const lm_address_t returnPath = target + sizeof(kTraitFetchOriginal);
     code[i++] = 0x49; code[i++] = 0xBB;
     memcpy(code + i, &returnPath, sizeof(returnPath)); i += sizeof(returnPath);
@@ -2311,7 +2351,12 @@ static bool StopVirtualSigilRuntime()
 	}
 	lm_address_t getter = g_virtualModuleBase + g_virtualLayout->getGemDataRva;
 	bool nativeRestored = true;
-	if (g_traitFetchInstalled) nativeRestored = PatchBytes(g_virtualModuleBase + g_virtualLayout->traitFetchRva, kTraitFetchOriginal, sizeof(kTraitFetchOriginal));
+	if (g_traitFetchInstalled)
+	{
+		lm_byte_t expectedOriginal[sizeof(kTraitFetchOriginal)]{};
+		BuildTraitFetchOriginal(g_virtualLayout->traitFetchOffset, expectedOriginal);
+		nativeRestored = PatchBytes(g_virtualModuleBase + g_virtualLayout->traitFetchRva, expectedOriginal, sizeof(expectedOriginal));
+	}
 	bool hookRestored = RestoreLibmemHookAfterDrain(getter, reinterpret_cast<lm_address_t>(g_originalGetGemData),
 		&g_getGemHookSize, g_getGemOriginal, sizeof(g_getGemOriginal), g_virtualCallbacks);
 	uint8_t current = 0;
@@ -2399,7 +2444,7 @@ static DWORD RunVirtualSigilRuntime()
 	g_virtualStopping.store(false);
 	g_getGemHookSize = LM_HookCode(getterTarget, reinterpret_cast<lm_address_t>(&GetGemDataDetour), reinterpret_cast<lm_address_t*>(&g_originalGetGemData));
     uint8_t expanded = static_cast<uint8_t>(kNativeSigilSlots + g_virtualSlotCount);
-	if (!g_getGemHookSize || !InstallVirtualTraitFetchHook(module.base + g_virtualLayout->traitFetchRva, module.base + g_virtualLayout->traitFetchCallRva, expanded, message, _countof(message)))
+	if (!g_getGemHookSize || !InstallVirtualTraitFetchHook(module.base + g_virtualLayout->traitFetchRva, module.base + g_virtualLayout->traitFetchCallRva, g_virtualLayout->traitFetchOffset, expanded, message, _countof(message)))
     {
         const bool restored = StopVirtualSigilRuntime();
         WriteStartupFailureAfterStop(L"virtual-sigils", restored, message[0] ? message : L"virtual sigil hook installation failed");
@@ -2463,7 +2508,9 @@ static_assert(sizeof(WeaponRuntimeSkillEntry) == 8);
 using WeaponTraitAggregationFunction = void(*)(uintptr_t, uintptr_t, uintptr_t);
 using ApplyWeaponTraitFunction = void(*)(uint32_t, uintptr_t, uint32_t, uint32_t, uint32_t);
 static constexpr uint32_t kWeaponRuntimeMaxEntries = 2048;
-static constexpr lm_address_t kWeaponRuntimeStatusManagerRvas[] = { 0x07C21940, 0x07C22BC0, 0x07C22E40, 0x07C23E80 };
+static constexpr lm_address_t kWeaponRuntimeStatusManagerRvas[] = { 0x07C21940, 0x07C22BC0, 0x07C22E40, 0x07C23E80, 0x07D28478 };
+static uint32_t g_weaponRuntimeStatusCheckOffset = 0x5B60;
+static uint32_t g_weaponRuntimeContextModeOffset = 0x5EAC;
 static SRWLOCK g_weaponRuntimeLock = SRWLOCK_INIT;
 static std::array<WeaponRuntimeSkillEntry, kWeaponRuntimeMaxEntries> g_weaponRuntimeSkills{};
 static size_t g_weaponRuntimeSkillCount = 0;
@@ -2521,9 +2568,9 @@ static bool ReadWeaponRuntimeConfig(const std::wstring& path, bool requireEnable
 static bool ResolveLocalWeaponStatusUnsafe(uintptr_t status, uintptr_t weapon)
 {
     if (!g_weaponRuntimeModuleBase || !status || !weapon ||
-        !MemoryRegionAllows(status + 0x5B60, sizeof(uint32_t), false) ||
-        !MemoryRegionAllows(status + 0x5EAC, sizeof(int32_t), false) ||
-        !MemoryRegionAllows(weapon, 8, false) || *reinterpret_cast<int32_t*>(status + 0x5EAC) != 1) return false;
+        !MemoryRegionAllows(status + g_weaponRuntimeStatusCheckOffset, sizeof(uint32_t), false) ||
+        !MemoryRegionAllows(status + g_weaponRuntimeContextModeOffset, sizeof(int32_t), false) ||
+        !MemoryRegionAllows(weapon, 8, false) || *reinterpret_cast<int32_t*>(status + g_weaponRuntimeContextModeOffset) != 1) return false;
     for (const lm_address_t managerRva : kWeaponRuntimeStatusManagerRvas)
     {
         uintptr_t global = g_weaponRuntimeModuleBase + managerRva;
@@ -2668,7 +2715,7 @@ static DWORD RunWeaponSkillsRuntime()
         WriteRuntimeInactiveAndReleaseOwner(L"weapon-skills", L"game module is unavailable");
         return 1;
     }
-    const char* aggregationSignature = "56 57 53 48 83 EC 30 4C 89 C3 48 89 D6 48 89 CF 45 8B 80 A4 00 00 00 44 8B 8B A8 00 00 00 8B 89 60 5B 00 00 C7 44 24 20";
+    const char* aggregationSignature = "56 57 53 48 83 EC 30 4C 89 C3 48 89 D6 48 89 CF 45 8B 80 A4 00 00 00 44 8B 8B A8 00 00 00 8B 89 ?? 5B 00 00 C7 44 24 20";
     const char* applySignature = "55 41 57 41 56 41 55 41 54 56 57 53 48 83 EC 58 48 8D 6C 24 50 48 C7 45 00 FE FF FF FF 41 81 F8 B0 E0 7A 88 0F 84 63 03 00 00 44 89 C7 48 89 D6";
     g_weaponAggregationTarget = FindUniqueSignature(aggregationSignature, module);
     const lm_address_t applyTarget = FindUniqueSignature(applySignature, module);
@@ -2677,6 +2724,15 @@ static DWORD RunWeaponSkillsRuntime()
         WriteRuntimeInactiveAndReleaseOwner(L"weapon-skills", L"weapon skill signatures were missing or ambiguous");
         return 1;
     }
+    uint32_t detectedStatusOffset = 0;
+    if (LM_ReadMemory(g_weaponAggregationTarget + 0x20, reinterpret_cast<lm_byte_t*>(&detectedStatusOffset), sizeof(detectedStatusOffset)) != sizeof(detectedStatusOffset) ||
+        (detectedStatusOffset != 0x5B60 && detectedStatusOffset != 0x5B74))
+    {
+        WriteRuntimeInactiveAndReleaseOwner(L"weapon-skills", L"weapon status offset preflight failed");
+        return 1;
+    }
+    g_weaponRuntimeStatusCheckOffset = detectedStatusOffset;
+    g_weaponRuntimeContextModeOffset = detectedStatusOffset == 0x5B74 ? 0x5EEC : 0x5EAC;
     lm_byte_t call[5]{};
     int32_t displacement = 0;
     if (LM_ReadMemory(g_weaponAggregationTarget + 0x2C, call, sizeof(call)) != sizeof(call) || call[0] != 0xE8)
@@ -4220,13 +4276,14 @@ static bool InstallQOLReturnWrightstone(const lm_module_t& module)
     const char* dialogSignature = "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ?? ?? ?? ?? 48 8D AC 24 ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 48 89 CE 48 8B 05 ?? ?? ?? ?? 8B B8";
     const char* generateSignature = "55 41 57 41 56 41 55 41 54 56 57 53 48 83 EC ?? 48 8D 6C 24 ?? 48 C7 45 ?? ?? ?? ?? ?? 48 89 D6 8B 52";
     const char* giveItemSignature = "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ?? ?? ?? ?? 48 8D AC 24 ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 45 85 C0 0F 84";
-    const char* weaponGlobalSignature = "48 89 35 ?? ?? ?? ?? 48 89 F1 31 D2 E8 ?? ?? ?? ?? C5 78 29 56";
+    const char* weaponGlobalSignature = "41 B8 60 EE 00 00 48 89 C1 31 D2 E8 ?? ?? ?? ?? 48 89 35 ?? ?? ?? ?? 48 89 F1 31 D2 E8";
     const char* characterGlobalSignature = "48 89 05 ?? ?? ?? ?? 48 B8 ?? ?? ?? ?? ?? ?? ?? ?? 48 89 06";
     lm_address_t giveStone = FindUniqueSignature(giveStoneSignature, module);
     g_qolBlacksmithDialogTarget = FindUniqueSignature(dialogSignature, module);
     g_qolGeneratePendulumTarget = FindUniqueSignature(generateSignature, module);
     g_qolGiveItemTarget = FindUniqueSignature(giveItemSignature, module);
-    g_qolWeaponManagerGlobal = ResolveRIPGlobal(FindUniqueSignature(weaponGlobalSignature, module), 3, 7);
+    lm_address_t weaponGlobalHit = FindUniqueSignature(weaponGlobalSignature, module);
+    g_qolWeaponManagerGlobal = weaponGlobalHit == LM_ADDRESS_BAD ? LM_ADDRESS_BAD : ResolveRIPGlobal(weaponGlobalHit + 16, 3, 7);
     g_qolCurrentCharacterGlobal = ResolveRIPGlobal(FindUniqueSignature(characterGlobalSignature, module), 3, 7);
     if (giveStone == LM_ADDRESS_BAD || g_qolWeaponManagerGlobal == LM_ADDRESS_BAD || g_qolCurrentCharacterGlobal == LM_ADDRESS_BAD) return false;
     g_qolGiveStone = reinterpret_cast<QOLGiveStoneFunction>(giveStone);
@@ -4523,12 +4580,13 @@ static bool InstallQOLFreeCaptain(const lm_module_t& module)
         { 0x1CA16D0, 0x3F0C500, 0x3F0C340, 0x3F0C170, 0x41DFEA0, 0x7C21940, 0x7C20838 },
         { 0x1CA1F80, 0x3F0DC70, 0x3F0DAB0, 0x3F0D8E0, 0x41E1610, 0x7C22E40, 0x7C21D38 },
         { 0x1CA25A0, 0x3F0E700, 0x3F0E540, 0x3F0E370, 0x41E20A0, 0x7C23E80, 0x7C22D78 },
+        { 0x1CD2550, 0x3FA3350, 0x3FA3190, 0x3FA2FC0, 0x4264920, 0x7D28478, 0x7D28D18 },
     };
     struct Entry { const char* signature; lm_address_t* target; lm_address_t detour; lm_address_t* original; lm_size_t* size; lm_byte_t* bytes; };
     Entry entries[] = {
         { "56 57 48 83 EC 28 48 89 CE 48 83 79 48 10 72 06 48 8B 76 30 EB 04 48 83 C6 30 48 89 F1 E8 ?? ?? ?? ?? 48 89 F1 48 89 C2 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 89 01 3D 0B A5 A6 4F", &g_qolApplyFormationTarget, reinterpret_cast<lm_address_t>(&QOLApplyFormationDetour), reinterpret_cast<lm_address_t*>(&g_qolOriginalApplyFormation), &g_qolApplyFormationHookSize, g_qolApplyFormationOriginal },
         { "41 56 56 57 55 53 48 83 EC 30 48 8B 39 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 7E ?? 48 83 C4 30 5B 5D 5F 5E 41 5E C3 C7 87 68 02 00 00 B0 E0 7A 88", &g_qolValidateRemovalTarget, reinterpret_cast<lm_address_t>(&QOLValidateRemovalDetour), reinterpret_cast<lm_address_t*>(&g_qolOriginalValidateRemoval), &g_qolValidateRemovalHookSize, g_qolValidateRemovalOriginal },
-        { "41 57 41 56 56 57 53 48 83 EC 70 48 8B 19 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 0F 8F ?? ?? ?? ?? 48 8B 35 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 8B 88 58 0D 00 00", &g_qolRemovalResultTarget, reinterpret_cast<lm_address_t>(&QOLRemovalResultDetour), reinterpret_cast<lm_address_t*>(&g_qolOriginalRemovalResult), &g_qolRemovalResultHookSize, g_qolRemovalResultOriginal },
+        { "41 57 41 56 56 57 53 48 83 EC 70 48 8B 19 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 0F 8F ?? ?? ?? ?? 48 8B 35 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 8B 88 ?? 0D 00 00", &g_qolRemovalResultTarget, reinterpret_cast<lm_address_t>(&QOLRemovalResultDetour), reinterpret_cast<lm_address_t*>(&g_qolOriginalRemovalResult), &g_qolRemovalResultHookSize, g_qolRemovalResultOriginal },
         { "56 57 53 48 83 EC 70 48 8B 39 48 83 BF B0 01 00 00 00 74 4B 8B 02 48 63 C8 48 8B 15 ?? ?? ?? ?? 48 C1 E1 04 80 7C 0A 04 00", &g_qolSelectCharacterTarget, reinterpret_cast<lm_address_t>(&QOLSelectCharacterDetour), reinterpret_cast<lm_address_t*>(&g_qolOriginalSelectCharacter), &g_qolSelectCharacterHookSize, g_qolSelectCharacterOriginal },
         { "41 57 41 56 56 57 53 48 83 EC 50 4C 89 C7 85 D2 78 ?? 48 89 CE 41 89 D7 48 8B 81 48 03 00 00 48 8B 89 50 03 00 00 48 29 C1 48 C1 F9 02", &g_qolValidateReplacementTarget, reinterpret_cast<lm_address_t>(&QOLValidateReplacementDetour), reinterpret_cast<lm_address_t*>(&g_qolOriginalValidateReplacement), &g_qolValidateReplacementHookSize, g_qolValidateReplacementOriginal },
     };
@@ -4844,8 +4902,8 @@ static DWORD RunQOLRuntime()
 
     if (g_qolSBAEnabled.load())
     {
-        const char* playerSignature = "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ?? ?? ?? ?? C5 78 29 84 24 ?? ?? ?? ?? C5 F8 29 BC 24 ?? ?? ?? ?? C5 F8 29 B4 24 ?? ?? ?? ?? 49 89 CC";
-        const char* sbaSignature = "C5 CA 59 05 ?? ?? ?? ?? C5 FA 2C D0 E8 ?? ?? ?? ?? C4 C1 7A 11 B4 24 ?? ?? ?? ?? 49 8B 45";
+        const char* playerSignature = "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ?? ?? ?? ?? C5 78 29 84 24 ?? ?? ?? ?? C5 F8 29 BC 24 ?? ?? ?? ?? C5 F8 29 B4 24 ?? ?? ?? ?? 49 89 ?? 48 8B 05 ?? ?? ?? ?? 83 B8 ?? 0F 00 00 26";
+        const char* sbaSignature = "C5 CA 59 05 ?? ?? ?? ?? C5 FA 2C D0 E8 ?? ?? ?? ?? C4 C1 7A 11 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 48 89 44 24 40 C4 C1 78 10";
         g_qolPlayerParamTarget = FindUniqueSignature(playerSignature, module);
         g_qolSBAPercentPatch = FindUniqueSignature(sbaSignature, module);
         if (g_qolSBAPercentPatch == LM_ADDRESS_BAD || LM_ReadMemory(g_qolSBAPercentPatch, g_qolSBAPercentOriginal, sizeof(g_qolSBAPercentOriginal)) != sizeof(g_qolSBAPercentOriginal))
@@ -4985,7 +5043,8 @@ static bool ApplyMonsterPatches(wchar_t* message, size_t messageSize)
 		const lm_address_t rva204 = MonsterPatchRva204(point.id);
 		const lm_address_t rva205 = MonsterPatchRva205(point.id);
 		const lm_address_t rva206 = MonsterPatchRva206(point.id);
-		const lm_address_t knownRvas[] = { point.rva, rva203, rva204, rva205, rva206 };
+		const lm_address_t rva211 = MonsterPatchRva211(point.id);
+		const lm_address_t knownRvas[] = { point.rva, rva203, rva204, rva205, rva206, rva211 };
 		for (const lm_address_t candidate : knownRvas)
 		{
 			if (candidate == LM_ADDRESS_BAD || (candidate == point.rva && resolvedKnownEntry)) continue;
@@ -5077,6 +5136,7 @@ static bool ApplyMonsterPatches(wchar_t* message, size_t messageSize)
             if (!IsMarkedMonsterHook(target,point.id)) { swprintf_s(message,messageSize,L"existing hook is not owned"); return false; }
             if (strcmp(point.id,"od_rate")==0 && !PatchAllOdInlineHooks(module,resolvedRva,message,messageSize)) return false;
             if (strcmp(point.id,"monster_hp")==0 && resolvedRva==0x1F75EC0 && !PatchSharedMonster206(module,false,true,message,messageSize)) return false;
+            if (strcmp(point.id,"monster_hp")==0 && resolvedRva==0x1FBD2F0 && !PatchSharedMonster211(module,false,true,message,messageSize)) return false;
             ++already;
             continue;
         }
@@ -5095,6 +5155,7 @@ static bool ApplyMonsterPatches(wchar_t* message, size_t messageSize)
         if (point.hook)
         {
             if (strcmp(point.id,"monster_hp")==0 && resolvedRva==0x1F75EC0 && !PatchSharedMonster206(module,false,false,message,messageSize)) return false;
+            if (strcmp(point.id,"monster_hp")==0 && resolvedRva==0x1FBD2F0 && !PatchSharedMonster211(module,false,false,message,messageSize)) return false;
             if (strcmp(point.id, "monster_stun") == 0)
             {
                 if (!PatchStunHook(target, message, messageSize)) return false;
@@ -5122,6 +5183,7 @@ static bool ApplyMonsterPatches(wchar_t* message, size_t messageSize)
             }
             else if (!PatchDamageHook(target, message, messageSize)) return false;
             if (strcmp(point.id,"monster_hp")==0 && resolvedRva==0x1F75EC0 && !PatchSharedMonster206(module,false,true,message,messageSize)) return false;
+            if (strcmp(point.id,"monster_hp")==0 && resolvedRva==0x1FBD2F0 && !PatchSharedMonster211(module,false,true,message,messageSize)) return false;
         }
         else if (!PatchBytes(target, point.patch, point.size))
         {

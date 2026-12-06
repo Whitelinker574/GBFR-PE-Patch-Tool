@@ -25,7 +25,7 @@ test('tool entry copy tells users what changes, how to apply it, and how to reco
   assert.match(shell, /runtime:\s*\{[\s\S]*?title:\s*'货币、素材与任务掉落'[\s\S]*?当前游戏会话/)
   assert.match(shell, /saveDiff:\s*\{[\s\S]*?不需要跳转到其他编辑页[\s\S]*?自动备份、原子写入并逐条回读/)
   assert.match(shell, /spatialTools:\s*\{[\s\S]*?status:\s*'可用 · 实验'[\s\S]*?方向键[\s\S]*?连续跳跃/)
-  assert.match(shell, /virtualSigils:\s*\{[\s\S]*?status:\s*'2\.0\.2–2\.0\.6 可用 · 实验'[\s\S]*?开启内置运行时/)
+  assert.match(shell, /virtualSigils:\s*\{[\s\S]*?status:\s*'2\.0\.2–2\.1\.1 可用 · 实验'[\s\S]*?开启内置运行时/)
   assert.doesNotMatch(shell, /virtualSigils:\s*\{[\s\S]*?稳定版仅预览\/恢复/)
 })
 

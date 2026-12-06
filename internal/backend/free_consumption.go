@@ -84,6 +84,9 @@ var freeConsumption205RVAs = [...]uintptr{
 }
 
 func freeConsumptionRVAForDigest(index int, digest string) uintptr {
+	if strings.EqualFold(digest, game211ExecutableSHA256) && index >= 0 && index < len(freeConsumption211RVAs) {
+		return freeConsumption211RVAs[index]
+	}
 	if strings.EqualFold(digest, game206ExecutableSHA256) && index >= 0 && index < len(freeConsumption206RVAs) {
 		return freeConsumption206RVAs[index]
 	}
@@ -105,6 +108,8 @@ type freeConsumptionSiteSpec struct {
 }
 
 var freeConsumption206RVAs = [...]uintptr{0x41D3447, 0x3E9A97A, 0x31E6EF, 0x31E714, 0x41D45FC, 0x41CBEDE, 0x35B3B9, 0x35B9B4, 0x1BC6791, 0x400B1C, 0x41CBAF9}
+
+var freeConsumption211RVAs = [...]uintptr{0x4255BB7, 0x3F3242A, 0x31FF9F, 0x31FFC4, 0x4256D6C, 0x424E64E, 0x35CE59, 0x35D454, 0x1BF4B81, 0x403B5C, 0x424E269}
 
 type FreeConsumptionStatus struct {
 	Available    bool     `json:"available"`

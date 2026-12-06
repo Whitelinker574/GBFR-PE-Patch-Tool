@@ -831,6 +831,18 @@ var cpStoreMask = []bool{
 	true, true, true,
 }
 
+var cpStorePattern211 = []byte{
+	0x81, 0xF9, 0xF8, 0x3B, 0x63, 0xCC, 0x75, 0x27,
+	0x48, 0x8B, 0x0D, 0, 0, 0, 0,
+	0x8B, 0x51, 0x04, 0x8B, 0x41, 0x24,
+}
+
+var cpStoreMask211 = []bool{
+	true, true, true, true, true, true, true, true,
+	true, true, true, false, false, false, false,
+	true, true, true, true, true, true,
+}
+
 var currencyDefs = []currencyDef{
 	{ID: "rupies", Name: "金币", Offset: 0x30},
 	{ID: "transmarvel", Name: "高级炼成点数", Offset: 0x34},
@@ -871,8 +883,8 @@ func potionDefsForRuntimeVersion(version string) ([]potionDef, error) {
 			{ID: "revive", Name: "复活药水", RVA: 0x07369E08, Offsets: []uintptr{0x9B0, 0x38, 0xD84}},
 			{ID: "group_chat", Name: "群疗药水", RVA: 0x07369E08, Offsets: []uintptr{0x9B0, 0x38, 0xD64}},
 		}, nil
-	case "2.0.5", "2.0.6":
-		return nil, fmt.Errorf("游戏 2.0.5 不再使用未经验证的副本药水直写链；需要持续使用药水时请开启“免费制作、交易与升级”")
+	case "2.0.5", "2.0.6", "2.1.1":
+		return nil, fmt.Errorf("游戏 %s 不再使用未经验证的副本药水直写链；需要持续使用药水时请开启“免费制作、交易与升级”", strings.TrimSpace(version))
 	default:
 		return nil, fmt.Errorf("当前游戏版本 %q 没有经过药水指针链验证", version)
 	}
@@ -1691,7 +1703,16 @@ func (a *App) currencyAddress(def currencyDef) (uintptr, error) {
 }
 
 func (a *App) cpAddress() (uintptr, error) {
-	sigAddr, err := a.scanPatternUnique(cpStorePattern, cpStoreMask, "极沌空域 CP 存储引用")
+	pattern, mask := cpStorePattern, cpStoreMask
+	if strings.EqualFold(a.runtimePatchVerifiedDigest, game211ExecutableSHA256) {
+		pattern, mask = cpStorePattern211, cpStoreMask211
+	}
+	sigAddr, err := a.scanPatternUnique(pattern, mask, "极沌空域 CP 存储引用")
+	if err != nil && !strings.EqualFold(a.runtimePatchVerifiedDigest, game211ExecutableSHA256) {
+		if altAddr, altErr := a.scanPatternUnique(cpStorePattern211, cpStoreMask211, "极沌空域 CP 存储引用"); altErr == nil {
+			sigAddr, err = altAddr, nil
+		}
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -2231,7 +2252,27 @@ var (
 	infiniteChallengeMask    = []bool{true, true, false, true, false, true}
 	infiniteChallengeOrig    = []byte{0x41, 0xFF, 0xC0}
 	infiniteChallengePatch   = []byte{0x90, 0x90, 0x90}
+
+	infiniteChallenge211Pattern = []byte{
+		0xFF, 0xC2, 0x31, 0xC9, 0x84, 0xC0, 0x0F, 0x44, 0xD1,
+		0x88, 0x87, 0x00, 0x00, 0x00, 0x00,
+		0x89, 0x97, 0x00, 0x00, 0x00, 0x00,
+	}
+	infiniteChallenge211Mask = []bool{
+		true, true, true, true, true, true, true, true, true,
+		true, true, false, false, false, false,
+		true, true, false, false, false, false,
+	}
+	infiniteChallenge211Orig  = []byte{0xFF, 0xC2}
+	infiniteChallenge211Patch = []byte{0x90, 0x90}
 )
+
+func infiniteChallengeSpecForDigest(digest string) (pattern []byte, mask []bool, orig []byte, patch []byte) {
+	if strings.EqualFold(digest, game211ExecutableSHA256) {
+		return infiniteChallenge211Pattern, infiniteChallenge211Mask, infiniteChallenge211Orig, infiniteChallenge211Patch
+	}
+	return infiniteChallengePattern, infiniteChallengeMask, infiniteChallengeOrig, infiniteChallengePatch
+}
 
 func (a *App) InfiniteChallengeGetStatus() (InfiniteChallengeStatus, error) {
 	if err := a.acquireGameProcessLease(); err != nil {
@@ -2294,9 +2335,10 @@ func (a *App) infiniteChallengeSetEnabledLocked(ownerToken string, enabled bool)
 	if !enabled && !runtimeOwnerTokenMatches(a.infiniteChallengeOwnerToken, ownerToken) {
 		return InfiniteChallengeStatus{}, fmt.Errorf("连续挑战补丁不属于当前页面，拒绝恢复未知写入")
 	}
-	patch := infiniteChallengeOrig
+	_, _, origBytes, patchBytes := infiniteChallengeSpecForDigest(a.runtimePatchVerifiedDigest)
+	patch := origBytes
 	if enabled {
-		patch = infiniteChallengePatch
+		patch = patchBytes
 	}
 	addr := a.infiniteChallengeAddr
 	if err := writeCodeMemory(a.hProcess, addr, patch); err != nil {
@@ -2332,7 +2374,8 @@ func (a *App) restoreInfiniteChallengeOwnedLocked(ownerToken string, force bool)
 		return err
 	}
 	if status.Enabled {
-		if err := writeCodeMemory(a.hProcess, a.infiniteChallengeAddr, infiniteChallengeOrig); err != nil {
+		_, _, origBytes, _ := infiniteChallengeSpecForDigest(a.runtimePatchVerifiedDigest)
+		if err := writeCodeMemory(a.hProcess, a.infiniteChallengeAddr, origBytes); err != nil {
 			return err
 		}
 		status, err = a.readInfiniteChallengeStatusAt(a.infiniteChallengeAddr)
@@ -2359,11 +2402,12 @@ func (a *App) locateInfiniteChallenge() (uintptr, error) {
 		}
 		a.infiniteChallengeAddr = 0
 	}
-	addr, err := a.scanPatternUnique(infiniteChallengePattern, infiniteChallengeMask, "连续挑战特征")
+	pattern, mask, _, patchBytes := infiniteChallengeSpecForDigest(a.runtimePatchVerifiedDigest)
+	addr, err := a.scanPatternUnique(pattern, mask, "连续挑战特征")
 	if err != nil {
-		patchedPattern := append([]byte(nil), infiniteChallengePattern...)
-		copy(patchedPattern, infiniteChallengePatch)
-		addr, err = a.scanPatternUnique(patchedPattern, infiniteChallengeMask, "已启用连续挑战特征")
+		patchedPattern := append([]byte(nil), pattern...)
+		copy(patchedPattern, patchBytes)
+		addr, err = a.scanPatternUnique(patchedPattern, mask, "已启用连续挑战特征")
 	}
 	if err != nil {
 		return 0, err
@@ -2373,13 +2417,14 @@ func (a *App) locateInfiniteChallenge() (uintptr, error) {
 }
 
 func (a *App) readInfiniteChallengeStatusAt(addr uintptr) (InfiniteChallengeStatus, error) {
-	buf := make([]byte, len(infiniteChallengePattern))
+	pattern, mask, origBytes, patchBytes := infiniteChallengeSpecForDigest(a.runtimePatchVerifiedDigest)
+	buf := make([]byte, len(pattern))
 	if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&buf[0]), uintptr(len(buf))); err != nil {
 		return InfiniteChallengeStatus{}, fmt.Errorf("读取无限挑战指令失败: %w", err)
 	}
-	knownInstruction := bytesEqual(buf[:len(infiniteChallengeOrig)], infiniteChallengeOrig) || bytesEqual(buf[:len(infiniteChallengePatch)], infiniteChallengePatch)
-	for index := len(infiniteChallengeOrig); index < len(infiniteChallengePattern); index++ {
-		if infiniteChallengeMask[index] && buf[index] != infiniteChallengePattern[index] {
+	knownInstruction := bytesEqual(buf[:len(origBytes)], origBytes) || bytesEqual(buf[:len(patchBytes)], patchBytes)
+	for index := len(origBytes); index < len(pattern); index++ {
+		if mask[index] && buf[index] != pattern[index] {
 			knownInstruction = false
 		}
 	}
@@ -2388,7 +2433,7 @@ func (a *App) readInfiniteChallengeStatusAt(addr uintptr) (InfiniteChallengeStat
 	}
 	return InfiniteChallengeStatus{
 		RVA:          uint64(addr - a.moduleBase),
-		Enabled:      bytesEqual(buf[:len(infiniteChallengePatch)], infiniteChallengePatch),
+		Enabled:      bytesEqual(buf[:len(patchBytes)], patchBytes),
 		Owned:        a.infiniteChallengeOwnerToken != "",
 		CurrentBytes: bytesToHex(buf),
 	}, nil
@@ -3283,6 +3328,7 @@ type monsterPatchPoint struct {
 	RVA204            uintptr
 	RVA205            uintptr
 	RVA206            uintptr
+	RVA211            uintptr
 	Only203           bool
 }
 
@@ -3315,6 +3361,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 		RVA204:    0x1F756B0,
 		RVA205:    0x1F758A0,
 		RVA206:    0x1F75EC0,
+		RVA211:    0x1FBD2F0,
 	},
 	{
 		ID:           "monster_damage_new",
@@ -3331,6 +3378,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 		RVA204:       0x1F756A0,
 		RVA205:       0x1F75890,
 		RVA206:       0x1F75EB0,
+		RVA211:       0x1FBD2E0,
 	},
 	{
 		ID:                "monster_damage",
@@ -3360,6 +3408,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 		RVA204:    0xB23848,
 		RVA205:    0xB231D8,
 		RVA206:    0xB235E8,
+		RVA211:    0xB44F48,
 	},
 	{
 		ID:        "overdrive_state",
@@ -3373,6 +3422,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 		RVA204:    0x22C6926,
 		RVA205:    0x22C6B06,
 		RVA206:    0x22C7126,
+		RVA211:    0x23159B6,
 	},
 	{
 		ID:           "od_rate",
@@ -3382,12 +3432,13 @@ var monsterPatchPoints = []monsterPatchPoint{
 		Hook:         true,
 		Available:    true,
 		Candidate:    true,
-		EvidenceNote: "2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 唯一入口与原字节已核对；倍率写入、回读和恢复链路已覆盖，具体战斗节奏请按需调节。",
+		EvidenceNote: "2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 唯一入口与原字节已核对；倍率写入、回读和恢复链路已覆盖，具体战斗节奏请按需调节。",
 		AOB:          "80 79 50 00 74 13 48 03 51 18 48 C7 C0 FF FF FF FF 48 0F 43 C2 48 89 41 18 C3",
 		RVA203:       0x22C5E50,
 		RVA204:       0x22C6DF0,
 		RVA205:       0x22C6FD0,
 		RVA206:       0x22C75F0,
+		RVA211:       0x2315E80,
 		Only203:      true,
 	},
 	{
@@ -3456,7 +3507,7 @@ func (a *App) resolveMonsterPatchPoint(point *monsterPatchPoint) error {
 		return nil
 	}
 	if point.Only203 && !isGame203PlusExecutableDigest(a.runtimePatchVerifiedDigest) {
-		return fmt.Errorf("%s仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 可执行文件", point.Name)
+		return fmt.Errorf("%s仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 可执行文件", point.Name)
 	}
 	knownRVA := point.RVA
 	if strings.EqualFold(a.runtimePatchVerifiedDigest, game203ExecutableSHA256) && point.RVA203 != 0 {
@@ -3470,6 +3521,9 @@ func (a *App) resolveMonsterPatchPoint(point *monsterPatchPoint) error {
 	}
 	if strings.EqualFold(a.runtimePatchVerifiedDigest, game206ExecutableSHA256) && point.RVA206 != 0 {
 		knownRVA = point.RVA206
+	}
+	if strings.EqualFold(a.runtimePatchVerifiedDigest, game211ExecutableSHA256) && point.RVA211 != 0 {
+		knownRVA = point.RVA211
 	}
 	// Resolve the audited per-version address first. Unlike an entry AOB, this
 	// remains usable after our rel32 jump has replaced the original bytes and
@@ -3588,7 +3642,7 @@ func (a *App) monsterEnhanceSetPatchValueEnabledLocked(ownerToken, id string, en
 		return MonsterEnhanceResult{}, err
 	}
 	if point != nil && point.Only203 && !isGame203PlusExecutableDigest(a.runtimePatchVerifiedDigest) {
-		return MonsterEnhanceResult{}, fmt.Errorf("%s仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 可执行文件", point.Name)
+		return MonsterEnhanceResult{}, fmt.Errorf("%s仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 可执行文件", point.Name)
 	}
 	if point != nil && !point.Available {
 		reason := point.UnavailableReason
@@ -3648,6 +3702,11 @@ func (a *App) monsterEnhanceSetPatchValueEnabledLocked(ownerToken, id string, en
 			}
 		} else if point != nil && point.ID == "monster_hp" && strings.EqualFold(a.runtimePatchVerifiedDigest, game206ExecutableSHA256) {
 			auxiliary, err = a.prepareSharedMonster206(false)
+			if err != nil {
+				return MonsterEnhanceResult{}, err
+			}
+		} else if point != nil && point.ID == "monster_hp" && strings.EqualFold(a.runtimePatchVerifiedDigest, game211ExecutableSHA256) {
+			auxiliary, err = a.prepareSharedMonster211(false)
 			if err != nil {
 				return MonsterEnhanceResult{}, err
 			}
@@ -3794,7 +3853,7 @@ func (a *App) readMonsterEnhanceStatus(dllPath string) (MonsterEnhanceResult, er
 				Available:         false,
 				Candidate:         point.Candidate,
 				EvidenceNote:      point.EvidenceNote,
-				UnavailableReason: "仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 可执行文件",
+				UnavailableReason: "仅支持已验证的游戏 2.0.3 / 2.0.4 / 2.0.5 / 2.0.6 / 2.1.1 可执行文件",
 			})
 			continue
 		}

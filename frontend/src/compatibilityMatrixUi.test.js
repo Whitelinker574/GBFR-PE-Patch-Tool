@@ -26,8 +26,9 @@ test('version compatibility reports current pages and runtime evidence', () => {
   assert.match(source, /60\s*功能\s*\/\s*83\s*站点\s*\/\s*81\s*AOB/)
   assert.match(source, /DLC\s*2\.0\.2\s*增量审计[\s\S]*?现场修复/)
   assert.match(source, /游戏原文件验证[\s\S]*?2\.0\.6 检查通过[\s\S]*?此次未执行任务内实机测试/)
-  assert.match(source, /baselineVersion:\s*'游戏 2\.1\.1（离线与实时只读）'/)
-  assert.match(source, /旧版实时编辑与补丁.*不代表 2\.1\.1 已可写/)
+  assert.match(source, /baselineVersion:\s*'游戏 2\.1\.1（离线、只读与实时写入）'/)
+  assert.match(source, /2\.1\.1 实时写入[^\n]*83\/83[^\n]*36\/36/)
+  assert.match(source, /2\.1\.1 live writes[^\n]*83\/83[^\n]*36\/36/i)
 })
 
 test('version compatibility exposes exact icon coverage', () => {

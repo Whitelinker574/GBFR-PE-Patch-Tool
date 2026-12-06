@@ -329,7 +329,7 @@ const toolNavigationModes = Object.freeze({
 
 const toolMeta = {
   home: {
-    group: 'home', title: '首页', eyebrow: '功能入口', status: '游戏 2.0.6', tone: 'stable',
+    group: 'home', title: '首页', eyebrow: '功能入口', status: '游戏 2.1.1', tone: 'stable',
     description: '从目标出发选择功能，常用养成、实时工具和记录编辑都从这里进入。',
     usage: [], caution: '',
   },
@@ -390,9 +390,9 @@ const toolMeta = {
     speaker: '玛琪拉菲菈', note: '写入后旧记录会失效。回到游戏里重新选中目标，再继续。',
   },
   weaponMemory: {
-    group: 'memory', title: '武器技能即时编辑', eyebrow: '游戏内当前武器', status: '实时 · 2.0.3–2.0.6', tone: 'live',
+    group: 'memory', title: '武器技能即时编辑', eyebrow: '游戏内当前武器', status: '实时 · 2.0.3–2.1.1', tone: 'live',
     description: '读取游戏武器列表中当前高亮的武器，直接修改记录里真实存在的五个技能槽；支持添加、替换、清空和调整等级。',
-    usage: ['启动已适配的 2.0.3–2.0.6 游戏并打开武器列表', '启用读取后高亮目标武器，核对武器编号和五槽', '预览变更后一次写入；页面会保存、回读并恢复捕获指令'],
+    usage: ['启动已适配的 2.0.3–2.1.1 游戏并打开武器列表', '启用读取后高亮目标武器，核对武器编号和五槽', '预览变更后一次写入；页面会保存、回读并恢复捕获指令'],
     caution: '武器记录只有五个物理技能槽，不会虚构第六槽；写入不连带修改武器等级、觉醒、祝福或角色配装。非常规组合可能被游戏规范化。',
     speaker: '莉莉丝', note: '先看清当前武器，再决定赋予它怎样的力量。五个槽位，一个都不要写错。',
   },
@@ -426,7 +426,7 @@ const toolMeta = {
   },
   spatialTools: {
     group: 'runtimeTools', title: '坐标与移动工具', eyebrow: '单机空间操作', status: '可用 · 实验', tone: 'calibrate',
-    description: '读取坐标、保存书签、传送，并把方向键映射为游戏原生 W/A/S/D；连续跳跃使用 2.0.3–2.0.6 双站点补丁与原生跳跃输入。',
+    description: '读取坐标、保存书签、传送，并把方向键映射为游戏原生 W/A/S/D；连续跳跃使用 2.0.3–2.1.1 双站点补丁与原生跳跃输入。',
     usage: ['进入离线或单机内容并连接游戏', '点击“起飞并悬停”，方向键移动，PageUp / PageDown 升降，松开升降键保持高度', '点击“降落并关闭”恢复自然重力；F12、断开或退出会恢复本工具管理的补丁'],
     caution: '不会再修改导致动作异常的模型 setter。高级坐标微调只用于传送校准；当前连续跳跃不是穿墙或相机相对飞行。',
     speaker: '泽塔', note: '先记下原点，再移动。没有碰撞证据的能力，不会冒充穿墙。',
@@ -495,36 +495,36 @@ const toolMeta = {
     speaker: '加兰查', note: '先确认战利品来自正确的原表，再把每一格分清。撞上别的模组时，别硬冲。',
   },
   audioMixer: {
-    group: 'runtimeTools', title: '角色语音混音台', eyebrow: 'Wwise · 内置运行时', status: '2.0.2–2.0.6 可用 · 实验', tone: 'calibrate',
+    group: 'runtimeTools', title: '角色语音混音台', eyebrow: 'Wwise · 内置运行时', status: '2.0.2–2.1.1 可用 · 实验', tone: 'calibrate',
     description: '分别调低或静音各角色后续播放的语音，也能调整界面音效；不会替换游戏音频文件。',
     usage: ['启动游戏并在本页确认已连接', '调整角色或界面音量，可先保存为本机预设', '点击“开启音频运行时”；之后保存会立即更新当前游戏'],
     caution: '只处理能够明确归属的语音事件，未知和共享事件保持原音；点击“停用并恢复”会移除本工具的音频 Hook。',
     speaker: '冈达葛萨', note: '每一道声音都该有自己的分量。认不准的事件，就让它保持原样！',
   },
   camera: {
-    group: 'runtimeTools', title: '城镇镜头工坊', eyebrow: '镜头 · 内置运行时', status: '2.0.2–2.0.6 可用 · 实验', tone: 'calibrate',
+    group: 'runtimeTools', title: '城镇镜头工坊', eyebrow: '镜头 · 内置运行时', status: '2.0.2–2.1.1 可用 · 实验', tone: 'calibrate',
     description: '调整城镇镜头能拉多远、看向角色的高度，以及每格滚轮缩放多少；战斗镜头不会改变。',
     usage: ['启动游戏并在本页确认已连接', '选择默认或舒适预设，也可手动调三个参数', '点击“开启镜头运行时”；之后保存会立即更新当前游戏'],
     caution: '只影响城镇镜头；点击“停用并恢复”会还原开启前的镜头值和本工具安装的 Hook。',
     speaker: '索恩', note: '先看准距离和高度；顶部显示常驻后，切页也不会停。',
   },
   virtualSigils: {
-    group: 'runtimeTools', title: '虚拟因子槽', eyebrow: '运行时配装 · 内置 Hook', status: '2.0.2–2.0.6 可用 · 实验', tone: 'calibrate',
+    group: 'runtimeTools', title: '虚拟因子槽', eyebrow: '运行时配装 · 内置 Hook', status: '2.0.2–2.1.1 可用 · 实验', tone: 'calibrate',
     description: '让运行中角色额外读取 1 至 8 颗真实库存因子；它不会扩展存档的 12 个物理槽，也不会把虚拟槽写进存档。',
     usage: ['选择存档、角色和真实未装备因子实例', '核对 1 至 8 个虚拟槽后开启内置运行时', '切角色或场景后查看状态与实际效果；需要结束时点击停用并恢复相关 Hook'],
     caution: '同一真实实例只能占一个虚拟槽。跨角色、切场景、同角色队友和多 Hook 组合请按实际玩法测试并反馈，异常时先 F12 紧急停止。',
     speaker: '菲迪埃尔', note: '额外的力量不必刻进存档。把每一个真实实例认清，换了世界也不会把别人的力量拿错。',
   },
 	runtimeQOL: {
-		group: 'runtimeTools', title: '显示与房间工具', eyebrow: '界面显示 · 房间号 · 编队', status: '2.0.2–2.0.6 内置运行时', tone: 'live',
+		group: 'runtimeTools', title: '显示与房间工具', eyebrow: '界面显示 · 房间号 · 编队', status: '2.0.2–2.1.1 内置运行时', tone: 'live',
 		description: '集中开启显示精度、房间 ID、主线队长替换、普通任务等级同步和重镶返还；后两项保留实验提示，但入口不会被隐藏。',
 		usage: ['启动游戏', '选择需要的便利功能和显示精度', '开启后正常游玩；F12 可紧急恢复'],
 		caution: '所有入口都会在启用前校验版本、原字节和唯一匹配；实验项的任务结果和背包增量仍需自行核对，F12 可以恢复。',
 		speaker: '夏洛特', note: '实验开关可以先试，但记得核对任务和背包；F12 可以恢复。',
 	},
   compatibility: {
-    group: 'tools', title: '版本适配', eyebrow: '版本检测与功能状态', status: '2.0.6 分层适配', tone: 'calibrate',
-    description: '查看游戏 2.0.6 的离线数据、运行时入口和现场验证情况；这里不修改游戏或存档。',
+    group: 'tools', title: '版本适配', eyebrow: '版本检测与功能状态', status: '2.1.1 全链路适配', tone: 'calibrate',
+    description: '查看游戏 2.1.1 的离线数据、实时只读与实时写入适配情况；这里不修改游戏或存档。',
     usage: ['检查是否有新的工具版本', '确认已识别正确的游戏 EXE', '查看各功能的已适配、实验或未开放状态'],
     caution: '“已识别”只代表版本和文件匹配，不代表尚未完成的实机功能已经验证。',
     speaker: '罗兰', note: '先看工具版本、游戏文件和适配状态。修东西之前，总得弄清哪里不对。',
@@ -563,9 +563,9 @@ const navigation = computed(() => [
 const compatibilityCopy = computed(() => language.value === 'zh' ? {
   manualFile: '可在游戏文件维护页手动选择',
   baseline: '适配基线',
-  baselineVersion: '游戏 2.1.1（离线与实时只读）',
-  baselineSummary: '可编辑离线存档，也可单独读取已载入角色的配装与钱包。只读工具不需要开启实时编辑连接。',
-  baselineBoundary: '旧版实时编辑与补丁的历史验证不代表 2.1.1 已可写。',
+  baselineVersion: '游戏 2.1.1（离线、只读与实时写入）',
+  baselineSummary: 'Steam 原版 2.1.1 已完成离线存档、独立只读与实时写入适配；83 个目录补丁站点与 36 条内置 DLL AOB 已在本机 2.1.1 EXE 逐项校验。',
+  baselineBoundary: '仅“极沌空域快速等待”因 2.1.1 内部计时表改动继续保持只读守卫。',
   featureKicker: '功能适配',
   featureTitle: '当前实现与验证边界',
   featureHint: '只展示能由代码、测试与锁定游戏数据证明的状态。',
@@ -583,9 +583,9 @@ const compatibilityCopy = computed(() => language.value === 'zh' ? {
 } : {
   manualFile: 'Select it manually on the Game File Maintenance page',
   baseline: 'Compatibility Baseline',
-  baselineVersion: 'Game 2.1.1 (offline and live read-only)',
-  baselineSummary: 'Edit saves offline or read the loaded character and wallet. Read-only tools do not require an editing connection.',
-  baselineBoundary: 'Earlier live-edit and patch checks do not establish write support on 2.1.1.',
+  baselineVersion: 'Game 2.1.1 (offline, read-only, and live writes)',
+  baselineSummary: 'Original Steam 2.1.1 supports offline save editing, read-only monitors, and live runtime writes; all 83 catalog sites and 36 built-in DLL AOBs are verified on the local 2.1.1 EXE.',
+  baselineBoundary: 'Only Conflux fast-wait remains fail-closed on 2.1.1 due to timer-table layout changes.',
   featureKicker: 'Feature Compatibility',
   featureTitle: 'Current implementation and validation boundary',
   featureHint: 'Only states supported by code, tests, and locked game data are shown.',
@@ -603,6 +603,7 @@ const compatibilityCopy = computed(() => language.value === 'zh' ? {
 })
 
 const compatibilityRows = computed(() => language.value === 'zh' ? [
+  { scope: '2.1.1 实时写入', status: '2.1.1 EXE 已校验', tone: 'ok', detail: '83/83 目录补丁、36/36 内置 DLL AOB、11/11 免费消耗、怪物倍率/双首领共享血量与 OD、悬空/连跳、召唤持续时间、任务倍率、上限突破、连续挑战、CP、武器/因子/祝福/货币实时编辑已完成 2.1.1 适配；极沌空域快速等待保持只读守卫。' },
   { scope: '2.1.1 只读', status: '已实机读取', tone: 'ok', detail: '可读取队伍配装、本机角色面板与专精、召唤石背包、金币和 MSP。队友需先入队；未抓到的槽不会用本机数据填充。' },
   { scope: '2.1.1 离线', status: '存档副本已回读', tone: 'ok', detail: '武器、因子、祝福石、已有召唤石、上限突破和配装可在副本编辑。新增召唤石的实验导出通过文件回读，尚未验证新实例的游戏内效果。' },
   { historyStart: true, scope: '游戏 2.0.6 静态数据', status: '已核对', tone: 'ok', detail: '重新解包 2,120 份 system/table：仅 item_junk_appear_rate 的五条鉴定等级改变；角色、因子、祝福、召唤石、武器和图标表保持不变' },
@@ -621,6 +622,7 @@ const compatibilityRows = computed(() => language.value === 'zh' ? [
   { scope: '当前维护增量', status: '2 / 2 已验证', tone: 'ok', detail: '称号搜索支持拼音；连续挑战使用唯一特征码、三字节补丁与写后回读' },
   { scope: '游戏原文件验证', status: '2.0.6 检查通过', tone: 'flow', detail: '已核对本机 2.0.6 的签名、地址与原指令；此次未执行任务内实机测试，镜头、音频和跨场景表现继续通过游玩反馈跟进' },
 ] : [
+  { scope: '2.1.1 live writes', status: 'Verified on 2.1.1 EXE', tone: 'ok', detail: 'All 83/83 catalog patches, 36/36 built-in DLL AOBs, 11/11 free consumption sites, monster/dual-boss HP & OD hooks, hover/jump, summon duration, task rules, overlimit, continuous challenge, CP, and live weapon/sigil/wrightstone/currency editors are adapted for 2.1.1; Conflux fast-wait stays fail-closed.' },
   { scope: '2.1.1 read-only', status: 'Read in game', tone: 'ok', detail: 'Read party loadouts, the local character panel and mastery, summon inventory, rupies and MSP. Teammates must join first; missing slots are not filled with local data.' },
   { scope: '2.1.1 offline', status: 'Reopened save copies', tone: 'ok', detail: 'Edit weapons, sigils, wrightstones, owned summons, overmastery and loadouts on copies. Experimental new-summon exports pass file readback; their in-game effects are not verified.' },
   { historyStart: true, scope: 'Game 2.0.6 static data', status: 'Verified', tone: 'ok', detail: 'A fresh extraction of 2,120 system/table files found only five appraisal-level changes in item_junk_appear_rate. Character, sigil, wrightstone, summon, weapon, and icon tables are unchanged' },
@@ -1052,7 +1054,7 @@ function showStatus(message, type) {
           <div class="sidebar-mascot-say"><b>{{ currentMeta.speaker }}</b><p>{{ currentMeta.note }}</p></div>
         </div>
         <div class="sidebar-foot">
-          <div class="target-row"><span class="target-dot"></span><div><strong>{{ language === 'en' ? 'Current Compatibility' : '当前适配版本' }}</strong><small>{{ language === 'en' ? '2.1.1 · Offline + read-only' : '2.1.1 · 离线编辑与实时只读' }}</small></div></div>
+          <div class="target-row"><span class="target-dot"></span><div><strong>{{ language === 'en' ? 'Current Compatibility' : '当前适配版本' }}</strong><small>{{ language === 'en' ? '2.1.1 · Offline + live writes' : '2.1.1 · 离线与实时写入已适配' }}</small></div></div>
           <a href="https://github.com/Whitelinker574/GBFR-PE-Patch-Tool" target="_blank" rel="noreferrer">项目仓库 ↗</a>
         </div>
       </aside>
