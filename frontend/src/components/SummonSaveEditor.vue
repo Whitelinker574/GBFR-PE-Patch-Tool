@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { FindSaveFiles, GetLastSavePath, SetLastSavePath } from '../../wailsjs/go/backend/App'
-import { Apply, GetOptions, GetPreviewLabels, LoadSaveFile, SelectInputSave } from '../../wailsjs/go/backend/SummonSaveGen'
+import { Apply, Export211TestCopy, Get211CopyTargets, GetOptions, GetPreviewLabels, LoadSaveFile, SelectInputSave } from '../../wailsjs/go/backend/SummonSaveGen'
 import { summonAssetIcon, traitAssetIcon } from '../gameAssetIcons'
 import { language } from '../i18n'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -19,6 +19,10 @@ const mode = ref('update')
 const filter = ref('')
 const selectedUnitID = ref(-1)
 const form = reactive({ typeHash: 0, mainTraitHash: 0, subParamHash: 0, mainTraitLevel: 1, subParamLevel: 0, rank: 2 })
+const copy = reactive({ checked: false, targets: [], typeHash: 0, bonusHash: 0, tier: 0, result: null, error: '' })
+const copyBusy = ref(false)
+const copyBonuses = computed(() => options.previewSubParams)
+let copyToken = 0
 
 function hex(value) { return `0x${(Number(value || 0) >>> 0).toString(16).toUpperCase().padStart(8, '0')}` }
 const tx = (zh, en) => language.value === 'en' ? en : zh
@@ -49,6 +53,8 @@ const records = computed(() => Array.isArray(info.inventory?.records) ? info.inv
 const selected = computed(() => records.value.find(item => Number(item.unitId) === Number(selectedUnitID.value)) || null)
 const previewOnly = computed(() => mode.value === 'update' && !!selected.value &&
   Boolean(previewType(selected.value.state.typeHash) || previewSubParam(selected.value.state.subParamHash)))
+const canCheckCopy = computed(() => mode.value === 'update' && !!selected.value && !previewOnly.value &&
+  info.inventory.unlocked && inputPath.value.trim() === info.path && !loading.value && !writing.value && !copyBusy.value)
 const filteredRecords = computed(() => {
   const query = filter.value.trim().toLowerCase()
   if (!query) return records.value
@@ -90,12 +96,14 @@ function onTypeChanged() {
 
 function selectRecord(record) {
   if (!record) return
+  resetCopy()
   mode.value = 'update'
   selectedUnitID.value = Number(record.unitId)
   syncForm(record.state)
 }
 
 function beginCreate() {
+  resetCopy()
   mode.value = 'create'
   selectedUnitID.value = -1
   syncForm(null)
@@ -112,6 +120,7 @@ function applyInfo(next) {
 
 async function load(path = inputPath.value) {
   if (!String(path || '').trim()) return
+  resetCopy()
   loading.value = true
   try {
     const next = await LoadSaveFile(String(path).trim())
@@ -163,6 +172,54 @@ async function write() {
   } finally { writing.value = false }
 }
 
+function resetCopy() {
+  copyToken++
+  Object.assign(copy, { checked: false, targets: [], typeHash: 0, bonusHash: 0, tier: 0, result: null, error: '' })
+}
+
+async function checkCopyTargets() {
+  if (!canCheckCopy.value) return
+  resetCopy()
+  const token = copyToken
+  copyBusy.value = true
+  try {
+    const targets = await Get211CopyTargets(info.path, selected.value)
+    if (token !== copyToken) return
+    copy.targets = targets || []
+    copy.typeHash = copy.targets[0]?.hash || 0
+    copy.bonusHash = copyBonuses.value[0]?.hash || 0
+    copy.checked = true
+  } catch (error) {
+    if (token === copyToken) copy.error = tx(String(error), 'Could not verify this summon as a template for a 2.1.1 copy.')
+  } finally { copyBusy.value = false }
+}
+
+async function exportCopy() {
+  if (!canCheckCopy.value || !copy.typeHash || !copy.bonusHash) return
+  const token = copyToken
+  const request = {
+    sourcePath: info.path, exemplar: selected.value, newTypeHash: copy.typeHash,
+    subParamHash: copy.bonusHash, subParamTier: copy.tier,
+  }
+  const confirmed = await confirmDialog.value?.ask({
+    title: tx('生成 2.1.1 测试副本', 'Create a 2.1.1 test copy'),
+    message: tx('只在独立副本里加一颗，不覆盖源存档，也不改变已装备的召唤石。', 'Adds one summon to a separate copy. The source save and equipped summons are unchanged.'),
+    detail: tx('工具会重新打开副本回读；尚未验证游戏读取生成实例的结果。', 'The tool verifies the file by reopening it. In-game loading has not been verified.'),
+    confirmLabel: tx('生成副本', 'Create copy'), tone: 'warning',
+  })
+  if (!confirmed || token !== copyToken || !canCheckCopy.value) return
+  copyBusy.value = true
+  copy.error = ''
+  copy.result = null
+  try {
+    const result = await Export211TestCopy(request)
+    if (token === copyToken) copy.result = result
+    emit('status', tx(`测试副本已写入并回读：${result.path}`, `Test copy written and read back: ${result.path}`), 'success')
+  } catch (error) {
+    if (token === copyToken) copy.error = tx(String(error), 'Could not create and verify the test copy. The source save was not changed.')
+  } finally { copyBusy.value = false }
+}
+
 onMounted(async () => {
   loading.value = true
   try {
@@ -189,6 +246,29 @@ onMounted(async () => {
       <p v-if="info.path && !info.inventory.unlocked" class="locked-note">检测到召唤系统尚未开放；仍可写入预分配记录，但不承诺替游戏解锁 DLC 系统。</p>
       <small class="ui-hint">天然词池、等级与系统开放状态只作提醒；所选可编码值不会被拦截。</small>
     </section>
+
+    <details v-if="info.path && info.inventory.unlocked" class="ui-card ui-panel is-compact copy-panel">
+      <summary class="ui-section-title">{{ tx('生成新版召唤石测试副本', 'Create a test copy with a new summon') }} <span class="ui-tag is-warning">{{ tx('2.1.1 · 实验', '2.1.1 · Experimental') }}</span></summary>
+      <p class="ui-section-copy">{{ tx('从下方背包选一颗旧款同系召唤石，保留它的主加护与等级，只往独立副本加入一颗新版召唤石。源存档和装备不变。', 'Pick an existing summon below. The new summon keeps its main trait and level and is added to a separate copy without changing equipped summons or the source save.') }}</p>
+      <div class="ui-split">
+        <span>{{ selected && mode === 'update' ? `${typeName(selected.state.typeHash)} · #${selected.slotId}` : tx('尚未选择背包中的召唤石', 'No inventory summon selected') }}</span>
+        <button class="ui-btn is-sm" :disabled="!canCheckCopy" @click="checkCopyTargets">{{ copyBusy ? tx('处理中…', 'Working…') : tx('核对可用的同系类型', 'Check compatible types') }}</button>
+      </div>
+      <p v-if="copy.checked && !copy.targets.length" class="ui-hint">{{ tx('没有同系的 2.1.1 类型。请选择另一颗背包召唤石。', 'No matching 2.1.1 type. Choose another summon from the inventory.') }}</p>
+      <template v-if="copy.targets.length">
+        <div class="ui-form-grid">
+          <label class="ui-field"><span class="ui-field-label">{{ tx('加入新版类型', 'New type') }}</span><select v-model.number="copy.typeHash" class="ui-select" :disabled="copyBusy"><option v-for="item in copy.targets" :key="item.hash" :value="item.hash">{{ item.name }}</option></select></label>
+          <label class="ui-field"><span class="ui-field-label">{{ tx('装备加成', 'Equipment bonus') }}</span><select v-model.number="copy.bonusHash" class="ui-select" :disabled="copyBusy"><option v-for="item in copyBonuses" :key="item.hash" :value="item.hash">{{ item.name }}</option></select></label>
+          <label class="ui-field"><span class="ui-field-label">{{ tx('加成档位', 'Bonus tier') }}</span><select v-model.number="copy.tier" class="ui-select" :disabled="copyBusy"><option v-for="tier in [0, 1, 2]" :key="tier" :value="tier">{{ tier + 1 }}</option></select></label>
+        </div>
+        <div class="ui-split">
+          <p class="ui-hint">{{ tx('副本保存到临时目录。已支持文件回读，尚未验证游戏载入。', 'The copy goes to a temporary folder. File readback is supported; in-game loading has not been verified.') }}</p>
+          <button class="ui-btn is-primary" :disabled="!canCheckCopy || !copy.bonusHash" @click="exportCopy">{{ tx('生成独立副本', 'Create separate copy') }}</button>
+        </div>
+      </template>
+      <p v-if="copy.error" class="validation-error" role="alert">{{ copy.error }}</p>
+      <p v-if="copy.result" class="copy-result" role="status">{{ tx('已回读验证。副本路径：', 'Readback verified. Copy path:') }} <code>{{ copy.result.path }}</code></p>
+    </details>
 
     <section v-if="info.path" class="workspace ui-card-grid">
       <aside class="ui-card ui-panel is-compact">
@@ -234,6 +314,10 @@ onMounted(async () => {
 <style scoped>
 .summon-save-page { padding-bottom:var(--space-8); }
 .system-card { display:grid; gap:var(--space-3); }
+.copy-panel summary { cursor:pointer; }
+.copy-panel[open] > :not(summary) { margin-top:var(--space-3); }
+.copy-panel .ui-split { flex-wrap:wrap; }
+.copy-result { overflow-wrap:anywhere; color:var(--success); }
 .locked-note { margin:0; padding:var(--space-3); border-left:3px solid var(--warning); background:var(--surface-sunken); color:var(--text-secondary); }
 .workspace { --ui-grid-min:360px; grid-template-columns:minmax(300px,.85fr) minmax(0,1.3fr); }
 .record-list { max-height:min(62vh,600px); }

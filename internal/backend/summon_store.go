@@ -224,9 +224,6 @@ func (s *SaveData) CreateSummonRecordWithPolicy(draft SummonTraitState, enforceN
 	if !inventory.Unlocked && enforceNaturalRules {
 		return SummonSaveRecord{}, fmt.Errorf("召唤系统尚未由游戏开放；不会通过存档写入强行解锁 DLC 系统")
 	}
-	if inventory.MaxSlotID == ^uint32(0) {
-		return SummonSaveRecord{}, fmt.Errorf("召唤石 MaxSlotID 已溢出")
-	}
 	emptyState := SummonTraitState{
 		TypeHash: EmptyHash, MainTraitHash: EmptyHash, SubParamHash: EmptyHash,
 		MainTraitLevel: ^uint32(0), SubParamLevel: ^uint32(0), Rank: 0,
@@ -234,6 +231,20 @@ func (s *SaveData) CreateSummonRecordWithPolicy(draft SummonTraitState, enforceN
 	if enforceNaturalRules {
 		if err := validateSummonSaveDraft(draft, emptyState); err != nil {
 			return SummonSaveRecord{}, err
+		}
+	}
+	return s.appendSummonSaveRecord(inventory, draft)
+}
+
+// The caller is responsible for validating the proposed traits. This layer
+// validates the registration, capacity and identity fields before assignment.
+func (s *SaveData) appendSummonSaveRecord(inventory SummonSaveInventory, draft SummonTraitState) (SummonSaveRecord, error) {
+	if inventory.MaxSlotID == ^uint32(0) {
+		return SummonSaveRecord{}, fmt.Errorf("召唤石 MaxSlotID 已溢出")
+	}
+	for _, record := range inventory.Records {
+		if record.SlotID > inventory.MaxSlotID {
+			return SummonSaveRecord{}, fmt.Errorf("召唤石 SlotID %d 超过背包 MaxSlotID %d", record.SlotID, inventory.MaxSlotID)
 		}
 	}
 	registration, err := s.summonRegistrationFlags(draft.TypeHash)

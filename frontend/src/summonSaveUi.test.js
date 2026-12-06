@@ -48,6 +48,18 @@ test('generated binding exposes load, create-or-update, and output selection', (
   assert.match(source, /expected:\s*mode\.value === 'update' \? selected\.value : null/)
 })
 
+test('2.1.1 copy creation checks the selected source and is distinct from saving edits', () => {
+  assert.match(binding, /export function Get211CopyTargets\(/)
+  assert.match(binding, /export function Export211TestCopy\(/)
+  assert.match(source, /await Get211CopyTargets\(info\.path, selected\.value\)/)
+  assert.match(source, /sourcePath: info\.path, exemplar: selected\.value/)
+  assert.match(source, /if \(!confirmed \|\| token !== copyToken \|\| !canCheckCopy\.value\) return/)
+  assert.match(source, /<details[^>]*class="[^"]*copy-panel"/)
+  assert.match(source, /已支持文件回读，尚未验证游戏载入/)
+  assert.match(source, /<code>\{\{ copy\.result\.path \}\}<\/code>/)
+  assert.doesNotMatch(source, /inputPath\.value\s*=\s*(?:copy\.)?result\.path/)
+})
+
 test('offline summon editor uses the shared save source and writes only to the selected save', () => {
   assert.match(source, /import SaveSourcePicker from '\.\/SaveSourcePicker\.vue'/)
   assert.match(source, /<SaveSourcePicker[\s\S]*?:slots="saveSlots"[\s\S]*?@select="load"[\s\S]*?@browse="browseInput"/)
