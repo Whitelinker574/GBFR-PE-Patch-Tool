@@ -98,7 +98,9 @@ test('character profile distinguishes four runtime-exact values from the draft e
 	}
 	assert.match(source, /游戏真实回读/)
 	assert.match(source, /配装草稿估算/)
-	assert.match(source, /从游戏读取/)
+  assert.match(source, /要查看游戏面板，请在游戏中切到这个角色/)
+  assert.match(source, /runtimePanelStats\.gameVersion/)
+  assert.doesNotMatch(source, /2\.0\.2 游戏已计算对象/)
 	assert.match(source, /formatPanelStat/)
 	assert.doesNotMatch(source, /最终人物属性/)
 	assert.match(source, /formatFinalStat/)
