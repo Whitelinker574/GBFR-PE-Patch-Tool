@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs'
 
 const readRoot = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
-test('release metadata uses v2.0.30 consistently', () => {
-  assert.match(readRoot('internal/backend/app.go'), /appVersion\s*=\s*"v2\.0\.30"/)
-  assert.equal(JSON.parse(readRoot('frontend/package.json')).version, '2.0.30')
+test('release metadata uses v2.0.31 consistently', () => {
+  assert.match(readRoot('internal/backend/app.go'), /appVersion\s*=\s*"v2\.0\.31"/)
+  assert.equal(JSON.parse(readRoot('frontend/package.json')).version, '2.0.31')
   const lock = JSON.parse(readRoot('frontend/package-lock.json'))
-  assert.equal(lock.version, '2.0.30')
-  assert.equal(lock.packages[''].version, '2.0.30')
-  assert.equal(JSON.parse(readRoot('wails.json')).info.productVersion, '2.0.30')
+  assert.equal(lock.version, '2.0.31')
+  assert.equal(lock.packages[''].version, '2.0.31')
+  assert.equal(JSON.parse(readRoot('wails.json')).info.productVersion, '2.0.31')
 })
 
 test('application and evidence content links only to this repository', () => {

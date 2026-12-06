@@ -13,8 +13,8 @@
   "info": {
     "companyName": "Whitelinker574",
     "productName": "碧蓝幻想：Relink 空域工坊",
-    "productVersion": "2.0.30",
+    "productVersion": "2.0.31",
     "copyright": "Community tool for personal save management",
-    "comments": "Granblue Fantasy: Relink save and loadout tools with verified Steam 2.1.1 offline and live read-only support"
+    "comments": "Granblue Fantasy: Relink save, loadout, and live runtime tools with verified Steam 2.1.1 support"
   }
 }

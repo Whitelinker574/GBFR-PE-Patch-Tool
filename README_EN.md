@@ -6,7 +6,7 @@
 
 [简体中文](README.md) · [Download the latest stable release](https://github.com/Whitelinker574/GBFR-PE-Patch-Tool/releases/latest) · [Open the community loadout catalog](https://share.whitelinker.top/?lang=en)
 
-A Windows save, loadout, and sharing utility for *Granblue Fantasy: Relink* DLC 2.0.3, with the verified 2.0.2 offline runtime capabilities retained. Formerly known as GBFR PE Patch Tool; renamed to "Relink Skyfarer Workshop" in v2.0.12.
+A Windows save, loadout, live-editing, and solo runtime utility for *Granblue Fantasy: Relink* Steam 2.1.1 (also supporting 2.0.2–2.0.6). Formerly known as GBFR PE Patch Tool; renamed to "Relink Skyfarer Workshop" in v2.0.12.
 
 ## Quick start
 
@@ -81,7 +81,7 @@ Intended for offline or host environments only. Once enabled, status appears in 
 | Natural drops & forging | Two independent paths: a live "ordinary-item multiplier for all quest results" (1×–16×) and a deployment list that writes selected items into Endless Mode Forger's Bounty (1–999 base quantity). The paths do not stack; `data.i` deployment always provides backup and restoration |
 | Selected-item read-only | Inspect the currently highlighted item without writing |
 | Formula sampler | Read-only sampling of final HP, attack, crit, and stagger values with strict A/B/A/B experiments and sanitized evidence export; never writes the process or save |
-| Compatibility | Per-feature 2.0.3 compatibility status; unverified features are marked explicitly |
+| Compatibility | Per-feature 2.1.1 and earlier-build compatibility status; unverified features are marked explicitly |
 | Game file maintenance | Steam path auto-detection, game EXE `.bak` backup and restore |
 | Language & settings | Chinese/English UI switch, saved locally |
 
@@ -105,7 +105,7 @@ Intended for offline or host environments only. Once enabled, status appears in 
 | Item | Details |
 | --- | --- |
 | System | Windows 10/11 x64 |
-| Game version | 2.0.3 (offline/static verified; live works with 2.0.2/2.0.3; game 2.0.3 save/restart readback remains a field acceptance item) |
+| Game version | Steam 2.1.1 (offline save editing, read-only monitoring, and live runtime writes supported; all 83 catalog patch sites and 36 built-in DLL AOBs verified on the local 2.1.1 EXE; also compatible with 2.0.2–2.0.6; only Conflux fast-wait remains fail-closed on 2.1.1) |
 | Minimum window | 960×640, covering 100%/125%/150% scaling |
 | Performance | Loadout solving runs in a cancellable Web Worker; 50 warm transitions P95 < 300 ms |
 | Scenario coverage | 28 pages × 2 languages × 7 viewports × 3 scale factors = 1,176 cases |
