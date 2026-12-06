@@ -1,7 +1,10 @@
 package backend
 
 import (
+	"encoding/binary"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -113,8 +116,12 @@ func TestLoadoutStatContextReadsRealIoPermanentBaseline(t *testing.T) {
 }
 
 func TestIsolatedRealSaveExposesCharacterMasteryRankCaps(t *testing.T) {
-	path := requireIsolatedSaveQA(t)
-	parsed, err := LoadSaveFile(path)
+	source := requireIsolatedSaveQA(t)
+	raw, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseSaveData(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +147,31 @@ func TestIsolatedRealSaveExposesCharacterMasteryRankCaps(t *testing.T) {
 				t.Fatalf("isolated save lacks scalar 1301 UnitID %d", test.unitID)
 			}
 			masterMSP, ok := intUnitExact(parsed.SlotData, 1323, test.unitID)
-			if !ok || len(masterMSP.ValueData) != 1 || masterMSP.ValueData[0] != test.totalMSP {
-				t.Fatalf("1323 UnitID %d = %+v, want [%d]", test.unitID, masterMSP, test.totalMSP)
+			if !ok || len(masterMSP.ValueData) != 1 {
+				t.Fatalf("missing scalar 1323 UnitID %d", test.unitID)
+			}
+			// Player progress is not a version constant. Verify the untouched
+			// sample first, then stage the three fixed threshold cases in copies.
+			actual, err := app.LoadoutStatContext(source, hashText(chara.ValueData[0]))
+			if err != nil || actual.PermanentGrowth.MasterTotalMSP != int(masterMSP.ValueData[0]) {
+				t.Fatalf("source MSP did not match typed field: %v", err)
+			}
+			seed := append([]byte(nil), raw...)
+			v, err := locateSaveDiffVector(seed, SaveDiffEntry{Section: "slotData", ValueType: "int32", IDType: 1323, UnitID: test.unitID}, 0)
+			if err != nil || v.count != 1 {
+				t.Fatalf("MSP fixture field mismatch: %v", err)
+			}
+			binary.LittleEndian.PutUint32(v.values, uint32(test.totalMSP))
+			path := filepath.Join(t.TempDir(), "MasteryThresholdCopy.dat")
+			s, err := newSaveData(path, seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.FixChecksums(); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(path, s.data, 0600); err != nil {
+				t.Fatal(err)
 			}
 			context, err := app.LoadoutStatContext(path, hashText(chara.ValueData[0]))
 			if err != nil {

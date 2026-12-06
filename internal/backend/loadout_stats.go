@@ -234,7 +234,10 @@ func readSummonInventory(data *SaveDataBinary, catalog *summonStatCatalog, warni
 
 	// Use the typed FlatBuffers table here. A raw byte scan of 1457 has been
 	// observed to produce false-positive records in real saves.
-	for _, slotUnit := range uintUnitsByType(data, 1456) {
+	for _, slotUnit := range uintUnitsByType(data, SummonSlotIDType) {
+		if !ownedSummonUnit(slotUnit.UnitID) {
+			continue
+		}
 		if len(slotUnit.ValueData) != 1 {
 			appendWarning(warnings, "召唤石实例 %d 的 1456 不是标量，已忽略", slotUnit.UnitID)
 			continue

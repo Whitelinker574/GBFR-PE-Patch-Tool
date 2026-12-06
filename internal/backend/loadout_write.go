@@ -1384,8 +1384,8 @@ func validateLoadoutSummonSlotIDs(save *SaveData, slotIDs []uint32) ([]uint32, e
 	}
 	types := uintUnitMap(data, 1457)
 	realSlots := map[uint32]int{}
-	for _, unit := range uintUnitsByType(data, 1456) {
-		if len(unit.ValueData) != 1 {
+	for _, unit := range uintUnitsByType(data, SummonSlotIDType) {
+		if !ownedSummonUnit(unit.UnitID) || len(unit.ValueData) != 1 {
 			continue
 		}
 		slotID := unit.ValueData[0]

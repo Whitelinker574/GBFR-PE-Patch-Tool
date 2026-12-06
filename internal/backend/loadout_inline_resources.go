@@ -100,13 +100,20 @@ func exactWeaponUnitForSlot(save *SaveData, slotID uint32) (uint32, error) {
 }
 
 func exactSummonStateForSlot(save *SaveData, slotID uint32) (uint32, SummonTraitState, error) {
+	if slotID == 0 || slotID == EmptyHash {
+		return 0, SummonTraitState{}, fmt.Errorf("invalid summon SlotID")
+	}
+	data, err := typedSlotDataFromSave(save)
+	if err != nil {
+		return 0, SummonTraitState{}, err
+	}
 	var unitID uint32
 	found := false
-	for _, entry := range save.findAllUnitsByType(1456) {
-		if entry.ValueCnt != 1 || entry.Uint32() != slotID {
+	for _, entry := range uintUnitsByType(data, SummonSlotIDType) {
+		if !ownedSummonUnit(entry.UnitID) || len(entry.ValueData) != 1 || entry.ValueData[0] != slotID {
 			continue
 		}
-		if found && unitID != entry.UnitID {
+		if found {
 			return 0, SummonTraitState{}, fmt.Errorf("summon SlotID %d maps to multiple owned instances", slotID)
 		}
 		unitID = entry.UnitID
@@ -115,22 +122,14 @@ func exactSummonStateForSlot(save *SaveData, slotID uint32) (uint32, SummonTrait
 	if !found {
 		return 0, SummonTraitState{}, fmt.Errorf("summon SlotID %d does not exist", slotID)
 	}
-	typeEntry, typeOK := save.findUnitExact(1457, unitID)
-	traits, traitsOK := save.findUnitExact(1458, unitID)
-	levels, levelsOK := save.findUnitExact(1459, unitID)
-	rank, rankOK := save.findUnitExact(1460, unitID)
-	if !typeOK || typeEntry.ValueCnt != 1 || !traitsOK || traits.ValueCnt != 2 ||
-		!levelsOK || levels.ValueCnt != 2 || !rankOK || rank.ValueCnt != 1 {
-		return 0, SummonTraitState{}, fmt.Errorf("summon SlotID %d has an incomplete 1457..1460 record", slotID)
+	record, err := save.readSummonSaveRecord(unitID)
+	if err != nil {
+		return 0, SummonTraitState{}, err
 	}
-	mainHash, _ := traits.Uint32At(0)
-	subHash, _ := traits.Uint32At(1)
-	mainLevel, _ := levels.Uint32At(0)
-	subLevel, _ := levels.Uint32At(1)
-	return unitID, SummonTraitState{
-		TypeHash: typeEntry.Uint32(), MainTraitHash: mainHash, SubParamHash: subHash,
-		MainTraitLevel: mainLevel, SubParamLevel: subLevel, Rank: rank.Uint32(),
-	}, nil
+	if record.SlotID != slotID || record.State.TypeHash == 0 || record.State.TypeHash == EmptyHash {
+		return 0, SummonTraitState{}, fmt.Errorf("summon SlotID %d has no matching owned record", slotID)
+	}
+	return unitID, record.State, nil
 }
 
 func parseInlineHash(label, text string) (uint32, error) {

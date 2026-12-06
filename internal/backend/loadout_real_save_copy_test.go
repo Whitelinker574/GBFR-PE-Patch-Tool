@@ -298,6 +298,7 @@ func TestIsolatedRealSaveConstructAndReadback(t *testing.T) {
 		t.Fatal("temp-copy write changed the isolated source fixture")
 	}
 	t.Logf("verified isolated save integration: %s; output=%s", fmt.Sprintf("new factor SlotID %d", first.SlotID), result.OutputPath)
+	require211OpaqueSummonsPreserved(t, work, output)
 }
 
 func TestIsolatedRealSavePartialEndgameMasteryReadback(t *testing.T) {
@@ -648,6 +649,7 @@ func TestIsolatedRealSaveImportRestoresProgressionWeaponAndMissingSummon(t *test
 	if result.CreatedSummonCount != 1 {
 		t.Fatalf("missing summon was not generated: %+v", result)
 	}
+	require211OpaqueSummonsPreserved(t, work, output)
 	afterStats, err := (&App{}).LoadoutStatContext(output, group.CharaHash)
 	if err != nil {
 		t.Fatal(err)
@@ -881,4 +883,6 @@ func TestIsolatedRealSaveSelectiveWeaponImportPreservesGrowthAndCanApplyOnlyWrig
 		t.Fatal(err)
 	}
 	assertWeaponState(wrightstoneOutput, true)
+	require211OpaqueSummonsPreserved(t, work, preservedOutput)
+	require211OpaqueSummonsPreserved(t, preservedOutput, wrightstoneOutput)
 }

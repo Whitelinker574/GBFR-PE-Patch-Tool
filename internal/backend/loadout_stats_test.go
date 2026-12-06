@@ -620,7 +620,7 @@ func TestReadSummonInventoryConvertsRawStunToPanelValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const unitID = uint32(9001)
+	const unitID = uint32(999) // last real inventory row
 	data := &SaveDataBinary{
 		UIntTable: []UIntSaveDataUnit{
 			{IDType: 1456, UnitID: unitID, ValueData: []uint32{42}},

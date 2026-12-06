@@ -25,6 +25,11 @@ type SummonSaveRecord struct {
 	State  SummonTraitState `json:"state"`
 }
 
+// A slot is the instance identity; the UnitID is its row in the save.
+// Only the first 1000 rows are the player's bag. The separate 10000..10003
+// rows can carry the same field IDs and even the same SlotID.
+func ownedSummonUnit(unitID uint32) bool { return unitID < SummonSaveCapacity }
+
 type SummonSaveInventory struct {
 	Unlocked  bool               `json:"unlocked"`
 	Capacity  int                `json:"capacity"`

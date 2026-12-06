@@ -81,6 +81,7 @@ func TestGBFR211LoadoutShareReusesOwnedNewSummon(t *testing.T) {
 	if isolatedSaveDigest(t, fixture) != digest {
 		t.Fatal("source changed")
 	}
+	require211OpaqueSummonsPreserved(t, fixture, path)
 }
 
 func TestGBFR211OwnSummonCopyExport(t *testing.T) {
@@ -221,4 +222,5 @@ func TestGBFR211OwnSummonCopyExport(t *testing.T) {
 		t.Fatalf("source changed: %v", err)
 	}
 	t.Logf("verified a separate copy: type %08X → %08X, bonus %08X tier %d, an independent slot", request.Exemplar.State.TypeHash, request.NewTypeHash, request.SubParamHash, request.SubParamTier)
+	require211OpaqueSummonsPreserved(t, path, result.Path)
 }

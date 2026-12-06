@@ -211,6 +211,10 @@ func saveDiffWrightstoneEntity(index *saveDiffEntityIndex, section string, unitI
 }
 
 func saveDiffSummonEntity(index *saveDiffEntityIndex, section string, unitID uint32) SaveDiffEntity {
+	if !ownedSummonUnit(unitID) {
+		return SaveDiffEntity{Kind: "summon", Key: fmt.Sprintf("non-inventory-summon-unit:%d", unitID),
+			NameZh: "非背包召唤石记录", NameEn: "Non-inventory summon record", Confidence: "unknown"}
+	}
 	hash, ok := index.scalar(section, SummonTypeIDType, unitID)
 	if !ok || hash == 0 || hash == EmptyHash {
 		return SaveDiffEntity{Kind: "summon", Key: fmt.Sprintf("summon-unit:%d", unitID), NameZh: fmt.Sprintf("未识别召唤石记录 · UnitID %d", unitID), NameEn: fmt.Sprintf("Unidentified Summon Record · UnitID %d", unitID), Confidence: "unknown"}
@@ -385,6 +389,11 @@ func enrichSaveDiffEntry(entry *SaveDiffEntry, left, right *saveDiffEntityIndex)
 	entry.RightEntity = saveDiffEntityFor(right, entry, entry.rightValue)
 	entry.LeftDisplayZh, entry.LeftDisplayEn = saveDiffDisplay(entry, entry.leftValue, entry.LeftEntity, entry.LeftPreview)
 	entry.RightDisplayZh, entry.RightDisplayEn = saveDiffDisplay(entry, entry.rightValue, entry.RightEntity, entry.RightPreview)
+
+	if entry.Section == "slotData" && entry.IDType >= SummonSlotIDType && entry.IDType <= SummonRankIDType && !ownedSummonUnit(entry.UnitID) {
+		saveDiffSetBlock(entry, "这条附加记录不属于背包。可以比较，不能作为已持有召唤石复制。", "This auxiliary row is not an owned summon. It can be compared but not transferred as inventory.", "blocked")
+		return
+	}
 
 	if entry.CopyBlockReasonZh != "" || entry.CopyBlockReasonEn != "" {
 		saveDiffSetBlock(entry, entry.CopyBlockReasonZh, entry.CopyBlockReasonEn, "blocked")
