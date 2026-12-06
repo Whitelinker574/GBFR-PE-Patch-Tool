@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { CharaAcquire, CharaRelease,
-         CurrencyGetAllOwned, CurrencySetOneOwned,
+         CurrencyGetAllOwned, CurrencySetOneOwned, CurrencyReadGameMenu,
          PotionGetAllOwned, PotionSetOneOwned,
          MaterialConsumeGetStatusOwned, MaterialConsumeSetEnabledOwned,
          FreeConsumptionGetStatusOwned, FreeConsumptionSetEnabledOwned,
@@ -36,6 +36,27 @@ const currencies = ref([])
 const currencyInputs = reactive({})
 const currencyLoading = ref(false)
 const currencyReadComplete = ref(false)
+const menuReadBusy = ref(false)
+const menuBalance = ref(null)
+const menuReadError = ref('')
+const textFor = (zh, en) => language.value === 'en' ? en : zh
+async function readGameMenu() {
+  if (menuReadBusy.value) return
+  menuReadBusy.value = true
+  menuBalance.value = null
+  menuReadError.value = ''
+  try {
+    const data = await CurrencyReadGameMenu()
+    if (!disposed) menuBalance.value = { ...data, time: new Date().toLocaleTimeString() }
+  } catch (error) {
+    if (disposed) return
+    const code = String(error)
+    menuReadError.value = code.includes('HUD_MENU') ? textFor('请打开游戏主菜单，不要最小化游戏。需同时看清右上角的蓝色点数和金币；未识别时不显示余额。', 'Open the game menu and leave its window unminimized. Both currency icons and their amounts must be readable.')
+      : code.includes('HUD_NO_GAME') ? textFor('没有找到当前桌面的游戏窗口。', 'No game window found in this desktop session.')
+      : code.includes('HUD_BUILD') ? textFor('画面读取目前仅核对过 Steam 原版 2.1.1。', 'This screen reader has only been verified with the original Steam 2.1.1 build.')
+      : textFor('无法读取游戏画面。请确认 Windows 本地文字识别可用，再试一次。', 'Could not read the game window. Check that Windows text recognition is available and try again.')
+  } finally { menuReadBusy.value = false }
+}
 const cpUnavailable = computed(() => currencyReadComplete.value && currencies.value.length > 0 && !currencies.value.some(item => item.id === 'cp_extreme_void'))
 const potions = ref([])
 const potionInputs = reactive({})
@@ -422,6 +443,14 @@ onBeforeUnmount(() => {
         <button class="ui-seg-btn" :class="{ 'is-on': activeRuntimeGroup === 'resources' }" @click="activeRuntimeGroup = 'resources'">资源与药水</button>
         <button class="ui-seg-btn" :class="{ 'is-on': activeRuntimeGroup === 'mission' }" @click="activeRuntimeGroup = 'mission'">任务与掉落</button>
       </div>
+
+      <section v-if="activeRuntimeGroup === 'resources'" class="memory-card ui-card ui-panel is-compact">
+        <div class="memory-header"><span class="memory-title">{{ textFor('主菜单余额', 'Game menu balances') }}</span><span class="memory-hint">{{ textFor('2.1.1 · 画面只读', '2.1.1 · Read-only screen capture') }}</span></div>
+        <p class="feature-help">{{ textFor('打开游戏主菜单后点读取。只读取游戏窗口右上角的金币和 MSP，不用连接修改器；不读取 CP，也不写入。', 'Open the game menu, then read its rupies and MSP. No editor connection is needed. CP is not shown and nothing is written.') }}</p>
+        <div class="memory-row"><button class="btn-refresh ui-btn" :disabled="menuReadBusy" @click="readGameMenu">{{ menuReadBusy ? textFor('读取中…', 'Reading…') : textFor('读取游戏画面余额', 'Read balances from game') }}</button></div>
+        <div v-if="menuBalance" role="status" class="memory-info"><span>{{ textFor('金币', 'Rupies') }}: {{ formatInt(menuBalance.rupees) }} · MSP: {{ formatInt(menuBalance.msp) }} · {{ menuBalance.time }}</span></div>
+        <div v-if="menuReadError" role="alert" class="memory-info"><span>{{ menuReadError }}</span></div>
+      </section>
 
       <div class="memory-card compatibility-note ui-card ui-panel is-compact">
         <div class="memory-header">

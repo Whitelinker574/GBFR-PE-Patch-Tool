@@ -7,6 +7,23 @@ const source = readFileSync(new URL('./components/MiscTools.vue', import.meta.ur
 const progression = readFileSync(new URL('./components/ProgressionEditor.vue', import.meta.url), 'utf8')
 const scopedStyle = source.match(/<style scoped>([\s\S]*?)<\/style>/)?.[1] || ''
 
+test('game-menu observations are explicitly requested and never become writable currency rows', async () => {
+  const fn = source.match(/async function readGameMenu\(\) \{[\s\S]*?\n\}/)[0]
+  const sandbox = { menuReadBusy: { value: false }, menuBalance: { value: null }, menuReadError: { value: '' },
+    disposed: false, textFor: (zh) => zh, CurrencyReadGameMenu: async () => ({ msp: 0, rupees: 123 }) }
+  const read = runInNewContext(`${fn}\n;readGameMenu`, sandbox)
+  await read()
+  assert.equal(sandbox.menuBalance.value.msp, 0)
+  assert.equal(sandbox.menuBalance.value.rupees, 123)
+  sandbox.CurrencyReadGameMenu = async () => { throw new Error('HUD_MENU') }
+  await read()
+  assert.equal(sandbox.menuBalance.value, null)
+  assert.match(sandbox.menuReadError.value, /主菜单/)
+  assert.equal(sandbox.menuReadBusy.value, false)
+  assert.doesNotMatch(fn, /CurrencySet|CharaAcquire|currencyInputs|applyCurrencyValues/)
+  assert.ok(source.indexOf('@click="readGameMenu"') < source.indexOf('<template v-if="connected">'))
+})
+
 test('blank runtime values are rejected before numeric conversion', () => {
   assert.equal((source.match(/trim\(\) === ''/g) || []).length, 2)
 })
