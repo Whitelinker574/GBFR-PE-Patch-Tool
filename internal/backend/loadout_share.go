@@ -621,6 +621,45 @@ func sameSharedSummon(pick LoadoutSummon, want LoadoutShareSummon) bool {
 		pick.Rank == want.Rank
 }
 
+// First reserve exact matches for every requested slot. Only then consider
+// the 33/8 viewed marker (1460 bit 1). This never overwrites the target word.
+func resolveOwnedSummonSlots(bag []LoadoutSummon, wants []LoadoutShareSummon, allowSeen bool) ([]uint32, []bool) {
+	slots := make([]uint32, len(wants))
+	seenOnly := make([]bool, len(wants))
+	used := make(map[uint32]bool, len(wants))
+	pass := func(relax bool) {
+		for i, w := range wants {
+			if slots[i] != 0 {
+				continue
+			}
+			for _, s := range bag {
+				if !ownedSummonUnit(s.UnitID) || s.SlotID == 0 || s.SlotID == EmptyHash || used[s.SlotID] {
+					continue
+				}
+				candidate := w
+				if relax {
+					if s.Rank < 0 || s.Rank > 3 || w.Rank < 0 || w.Rank > 3 || s.Rank^w.Rank != 2 {
+						continue
+					}
+					candidate.Rank = s.Rank
+				}
+				if sameSharedSummon(s, candidate) && (slots[i] == 0 || s.SlotID < slots[i]) {
+					slots[i] = s.SlotID
+				}
+			}
+			if slots[i] != 0 {
+				used[slots[i]] = true
+				seenOnly[i] = relax
+			}
+		}
+	}
+	pass(false)
+	if allowSeen {
+		pass(true)
+	}
+	return slots, seenOnly
+}
+
 func loadoutShareConstructedSigil(cat *Catalog, want LoadoutShareSigil, index int) (LoadoutConstructedSigil, error) {
 	sigilHash, err := ParseHashHex(want.Hash)
 	if err != nil {
@@ -883,19 +922,13 @@ func resolveLoadoutShare(path, expectCharaHash string, share *LoadoutShare) (*Lo
 		draft.addMissing("characterGrowth", "旧版配装文件没有保存 1602 角色强化节点；请用新版从源存档重新导出")
 	}
 	if len(share.Summons) > 0 {
-		draft.SummonSlotIDs = make([]uint32, len(share.Summons))
-		usedSummons := make(map[uint32]bool, len(share.Summons))
+		var seenOnly []bool
+		draft.SummonSlotIDs, seenOnly = resolveOwnedSummonSlots(statContext.Summons, share.Summons, statContext.allowSummonSeenFlagMatch)
 		for index, want := range share.Summons {
-			matches := make([]LoadoutSummon, 0, 2)
-			for _, summon := range statContext.Summons {
-				if usedSummons[summon.SlotID] || !sameSharedSummon(summon, want) {
-					continue
+			if draft.SummonSlotIDs[index] != 0 {
+				if seenOnly[index] {
+					draft.addWarning(fmt.Sprintf(summon211LocalizedLabel("召唤石第 %d 槽：种类、词条和等级一致，仅查看标记不同；使用背包已有实例，保留本档标记。", "Summon slot %d: type, traits and levels match. Only the seen marker differs; the inventory instance and its marker are kept."), index+1))
 				}
-				matches = append(matches, summon)
-			}
-			if len(matches) >= 1 {
-				draft.SummonSlotIDs[index] = matches[0].SlotID
-				usedSummons[matches[0].SlotID] = true
 				continue
 			}
 			label := strings.TrimSpace(want.Name)

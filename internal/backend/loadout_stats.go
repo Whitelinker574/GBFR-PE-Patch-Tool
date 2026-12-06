@@ -12,29 +12,31 @@ import (
 // loadout editor. BaseHP and BaseATK deliberately retain the save-field names:
 // they are not a claim that the final in-combat panel has been reconstructed.
 type LoadoutStatContext struct {
-	CharaHash             string                  `json:"charaHash"`
-	OwnerCode             string                  `json:"ownerCode"`
-	CharaUnitID           uint32                  `json:"charaUnitId"`
-	Level                 int                     `json:"level"`
-	BaseHP                int                     `json:"baseHp"`
-	BaseATK               int                     `json:"baseAtk"`
-	BaseStun              float64                 `json:"baseStun"`
-	BaseStunPanel         float64                 `json:"baseStunPanel"`
-	BaseCritRate          float64                 `json:"baseCritRate"`
-	PermanentGrowth       LoadoutPermanentGrowth  `json:"permanentGrowth"`
-	BaselineHP            int                     `json:"baselineHp"`
-	BaselineATK           int                     `json:"baselineAtk"`
-	BaselineStun          float64                 `json:"baselineStun"`
-	BaselineStunRaw       float64                 `json:"baselineStunRaw"`
-	BaselineCritRate      float64                 `json:"baselineCritRate"`
-	BaselineDamageCap     float64                 `json:"baselineDamageCap"`
-	SummonSystemAvailable bool                    `json:"summonSystemAvailable"`
-	SummonSystemState     string                  `json:"summonSystemState"`
-	Summons               []LoadoutSummon         `json:"summons"`
-	EquippedSummonSlotIDs []uint32                `json:"equippedSummonSlotIds"`
-	EquippedSummons       []LoadoutSummon         `json:"equippedSummons"`
-	OverLimit             []LoadoutOverLimitBonus `json:"overLimit"`
-	Warnings              []string                `json:"warnings"`
+	// Only interpreted inside the import resolver; not part of a share.
+	allowSummonSeenFlagMatch bool
+	CharaHash                string                  `json:"charaHash"`
+	OwnerCode                string                  `json:"ownerCode"`
+	CharaUnitID              uint32                  `json:"charaUnitId"`
+	Level                    int                     `json:"level"`
+	BaseHP                   int                     `json:"baseHp"`
+	BaseATK                  int                     `json:"baseAtk"`
+	BaseStun                 float64                 `json:"baseStun"`
+	BaseStunPanel            float64                 `json:"baseStunPanel"`
+	BaseCritRate             float64                 `json:"baseCritRate"`
+	PermanentGrowth          LoadoutPermanentGrowth  `json:"permanentGrowth"`
+	BaselineHP               int                     `json:"baselineHp"`
+	BaselineATK              int                     `json:"baselineAtk"`
+	BaselineStun             float64                 `json:"baselineStun"`
+	BaselineStunRaw          float64                 `json:"baselineStunRaw"`
+	BaselineCritRate         float64                 `json:"baselineCritRate"`
+	BaselineDamageCap        float64                 `json:"baselineDamageCap"`
+	SummonSystemAvailable    bool                    `json:"summonSystemAvailable"`
+	SummonSystemState        string                  `json:"summonSystemState"`
+	Summons                  []LoadoutSummon         `json:"summons"`
+	EquippedSummonSlotIDs    []uint32                `json:"equippedSummonSlotIds"`
+	EquippedSummons          []LoadoutSummon         `json:"equippedSummons"`
+	OverLimit                []LoadoutOverLimitBonus `json:"overLimit"`
+	Warnings                 []string                `json:"warnings"`
 }
 
 type LoadoutSummon struct {
@@ -485,6 +487,8 @@ func (a *App) loadoutStatContextFromLoaded(path, charaHex string, parsed *SaveGa
 		Level: level, BaseHP: baseHP, BaseATK: baseATK,
 		BaseStun: baseStun, BaseStunPanel: baseStun * legacyMasteryStunPanelScale, BaseCritRate: float64(baseCritRate),
 	}
+	format := readSaveSlotFormat(parsed)
+	context.allowSummonSeenFlagMatch = format.Serialization != nil && *format.Serialization == 33 && format.Feature != nil && *format.Feature == 8
 	context.PermanentGrowth, err = readLoadoutPermanentGrowth(data, charaHash, charaUnitID, &context.Warnings)
 	if err != nil {
 		return nil, err

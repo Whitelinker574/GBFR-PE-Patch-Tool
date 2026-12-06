@@ -13,6 +13,12 @@ import (
 // the game has loaded that generated instance. Only the equipment references
 // may change; all summon records must survive without being reconstructed.
 func TestGBFR211LoadoutShareReusesOwnedNewSummon(t *testing.T) {
+	t.Run("exact fingerprint", func(t *testing.T) { verify211OwnedSummonShare(t, false) })
+	t.Run("only viewed flag differs", func(t *testing.T) { verify211OwnedSummonShare(t, true) })
+}
+
+func verify211OwnedSummonShare(t *testing.T, differSeen bool) {
+	t.Helper()
 	fixture := strings.TrimSpace(os.Getenv("GBFR_SUMMON_COPY_211_QA"))
 	if fixture == "" {
 		t.Skip("set GBFR_SUMMON_COPY_211_QA to a disposable 2.1.1 test export containing a new summon")
@@ -46,6 +52,9 @@ func TestGBFR211LoadoutShareReusesOwnedNewSummon(t *testing.T) {
 	share.Summons[0] = LoadoutShareSummon{TypeHash: hashText(state.TypeHash), MainTraitHash: hashText(state.MainTraitHash),
 		MainTraitLevel: int(state.MainTraitLevel), SubParamHash: hashText(state.SubParamHash),
 		SubParamLevel: int(state.SubParamLevel), Rank: int(state.Rank)}
+	if differSeen {
+		share.Summons[0].Rank ^= 2
+	}
 	payload, err := marshalLoadoutShare(share)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +66,9 @@ func TestGBFR211LoadoutShareReusesOwnedNewSummon(t *testing.T) {
 	draft, err := resolveLoadoutShare(fixture, loadout.CharaHash, share)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if differSeen && !slices.ContainsFunc(draft.Warnings, func(v string) bool { return strings.Contains(v, "查看标记") || strings.Contains(v, "seen marker") }) {
+		t.Fatal("marker-only match not disclosed in import preview")
 	}
 	if len(draft.SummonSlotIDs) != 4 || draft.SummonSlotIDs[0] != owned.SlotID || len(draft.MissingByScope["summons"]) != 0 ||
 		draft.ApplyPayload == nil || len(draft.ApplyPayload.ConstructedSummons) != 0 {
@@ -82,6 +94,30 @@ func TestGBFR211LoadoutShareReusesOwnedNewSummon(t *testing.T) {
 		t.Fatal("source changed")
 	}
 	require211OpaqueSummonsPreserved(t, fixture, path)
+}
+
+func TestResolveOwnedSummonSlotsReservesExactMatchesFirst(t *testing.T) {
+	w := LoadoutShareSummon{TypeHash: "12345678", MainTraitHash: "66666666", MainTraitLevel: 15, SubParamHash: "77777777", SubParamLevel: 2, Rank: 0}
+	p := LoadoutSummon{SlotID: 14, TypeHash: w.TypeHash, MainTraitHash: w.MainTraitHash, MainTraitLevel: 15, SubParamHash: w.SubParamHash, SubParamLevel: 2, Rank: 2}
+	exact := w
+	exact.Rank = 2
+	v, s := resolveOwnedSummonSlots([]LoadoutSummon{p}, []LoadoutShareSummon{w, exact}, true)
+	if !slices.Equal(v, []uint32{0, 14}) || s[0] || s[1] {
+		t.Fatal(v, s)
+	}
+	for _, test := range []struct {
+		seen        bool
+		rank, level int
+		want        uint32
+	}{{false, 0, 2, 0}, {true, 0, 2, 14}, {true, 1, 2, 0}, {true, 6, 2, 0}, {true, 0, 1, 0}, {false, 2, 2, 14}} {
+		n := w
+		n.Rank = test.rank
+		n.SubParamLevel = test.level
+		got, _ := resolveOwnedSummonSlots([]LoadoutSummon{p}, []LoadoutShareSummon{n}, test.seen)
+		if got[0] != test.want {
+			t.Fatalf("%+v: got %v", test, got)
+		}
+	}
 }
 
 func TestGBFR211OwnSummonCopyExport(t *testing.T) {
