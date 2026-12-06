@@ -165,6 +165,45 @@ func TestGBFR211OwnSummonCopyExport(t *testing.T) {
 	if err := output.VerifySummonRecord(result.Record); err != nil {
 		t.Fatal(err)
 	}
+	// Read the real typed tables, independently of the writer's byte index.
+	catalogScalars := func(s *SaveData, id uint32) map[uint32]uint32 {
+		t.Helper()
+		data, e := typedSlotDataFromSave(s)
+		if e != nil {
+			t.Fatal(e)
+		}
+		m := map[uint32]uint32{}
+		for _, u := range uintUnitsByType(data, id) {
+			_, duplicate := m[u.UnitID]
+			if u.UnitID >= 500 || duplicate || len(u.ValueData) != 1 {
+				t.Fatalf("unexpected 2.1.1 catalog row %d/%d", id, u.UnitID)
+			}
+			m[u.UnitID] = u.ValueData[0]
+		}
+		if len(m) != 500 {
+			t.Fatalf("%d contains %d rows, want 500", id, len(m))
+		}
+		return m
+	}
+	keys, flags := catalogScalars(save, SummonCatalogIDType), catalogScalars(save, SummonRegisteredIDType)
+	outKeys, outFlags := catalogScalars(output, SummonCatalogIDType), catalogScalars(output, SummonRegisteredIDType)
+	populated, matches := 0, 0
+	for unit, key := range keys {
+		if key != EmptyHash {
+			populated++
+		}
+		wantFlag := flags[unit]
+		if key == request.NewTypeHash {
+			matches++
+			wantFlag = 1
+		}
+		if outKeys[unit] != key || outFlags[unit] != wantFlag {
+			t.Fatalf("unexpected catalog mutation at unit %d", unit)
+		}
+	}
+	if populated != 202 || matches != 1 {
+		t.Fatalf("unexpected 2.1.1 catalog: populated=%d target rows=%d", populated, matches)
+	}
 	before, beforeErr := readSummon211Equipped(save)
 	after, afterErr := readSummon211Equipped(output)
 	if beforeErr != nil || afterErr != nil || before != after {

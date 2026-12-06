@@ -36,6 +36,86 @@ func TestBuildSaveDiffSessionLocatesTypedChanges(t *testing.T) {
 	}
 }
 
+func TestSaveDiff211ReportsTypedSlotVersionNotTableHeader(t *testing.T) {
+	path := os.Getenv("GBFR_ROLE_SAVE_211_QA")
+	if path == "" {
+		t.Skip("set GBFR_ROLE_SAVE_211_QA to a game-written 2.1.1 save copy")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	game, err := ParseSaveData(raw)
+	if err != nil || game.SlotData == nil {
+		t.Fatalf("role save parse: %v", err)
+	}
+	for _, u := range game.SlotData.UShortTable {
+		if (u.IDType == 1001 || u.IDType == 1002) && u.UnitID == 0 {
+			t.Logf("SlotData ushort %d=%v (container header=%d)", u.IDType, u.ValueData, game.SlotData.VersionMaybe)
+		}
+	}
+	session := buildSaveDiffSession("source.dat", "copy.dat", game, game)
+	data, err := json.Marshal(session.summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		LeftFormat, RightFormat struct{ Serialization, Feature *uint16 }
+	}
+	if err = json.Unmarshal(data, &wire); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []struct{ Serialization, Feature *uint16 }{wire.LeftFormat, wire.RightFormat} {
+		if format.Serialization == nil || *format.Serialization != 33 || format.Feature == nil || *format.Feature != 8 {
+			t.Fatalf("missing or incorrect typed versions in save comparison: %s", data)
+		}
+	}
+}
+
+func TestSaveSlotFormatPreservesMissingAndRecordedZero(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		rows  []UShortSaveDataUnit
+		known bool
+	}{
+		{"missing", nil, false},
+		{"wrong entity", []UShortSaveDataUnit{{IDType: 1001, UnitID: 1, ValueData: []uint16{33}}}, false},
+		{"duplicate", []UShortSaveDataUnit{{IDType: 1001, ValueData: []uint16{33}}, {IDType: 1001, ValueData: []uint16{33}}}, false},
+		{"not a scalar", []UShortSaveDataUnit{{IDType: 1001, ValueData: []uint16{33, 0}}}, false},
+		{"recorded zero", []UShortSaveDataUnit{{IDType: 1001, ValueData: []uint16{0}}}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			save := &SaveGameFile{SlotData: &SaveDataBinary{VersionMaybe: 1, UShortTable: test.rows}}
+			v := readSaveSlotFormat(save)
+			if (v.Serialization != nil) != test.known || v.Serialization != nil && *v.Serialization != 0 || v.Feature != nil {
+				t.Fatalf("unexpected typed format: %+v", v)
+			}
+		})
+	}
+}
+
+func TestSaveDiffFormatsAreIndependentAndCannotBeAppliedAsValueTransfers(t *testing.T) {
+	makeSlot := func(v uint16) *SaveGameFile {
+		return &SaveGameFile{SlotData: &SaveDataBinary{VersionMaybe: 1,
+			UShortTable: []UShortSaveDataUnit{{IDType: 1001, ValueData: []uint16{v}}, {IDType: 1002, ValueData: []uint16{8}}}}}
+	}
+	s := buildSaveDiffSession("left", "right", makeSlot(32), makeSlot(33))
+	stats := s.summary.exportStats()
+	if stats.LeftVersion != 1 || stats.RightVersion != 1 || stats.LeftFormat.Serialization == nil || *stats.LeftFormat.Serialization != 32 ||
+		stats.RightFormat.Serialization == nil || *stats.RightFormat.Serialization != 33 ||
+		stats.LeftFormat.Feature == nil || *stats.LeftFormat.Feature != 8 || stats.RightFormat.Feature == nil || *stats.RightFormat.Feature != 8 {
+		t.Fatalf("incorrect exported metadata: %+v", stats)
+	}
+	if s.summary.Different != 1 || len(s.entries) != 2 {
+		t.Fatalf("expected one difference and one unchanged format field: %+v", s.summary)
+	}
+	for _, entry := range s.entries {
+		if entry.CopySupported || entry.Category != "system" || entry.CopyBlockReason == "" {
+			t.Fatalf("expected read-only format metadata: id=%d, label=%s, writable=%v", entry.IDType, entry.SemanticName, entry.CopySupported)
+		}
+	}
+}
+
 func TestBuildSaveDiffSessionIndexesLargeEntitySetsOnce(t *testing.T) {
 	const recordCount = 4096
 	leftUnits := make([]UIntSaveDataUnit, recordCount)

@@ -62,8 +62,12 @@ func TestGBFRSaveCompatibilityProbe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read-only loadout probe failed: %v", err)
 	}
-	t.Logf("read-only: %d bytes; slot version field %d; %d loadout groups; no-op checksum matches",
+	t.Logf("read-only: %d bytes; container header %d; %d loadout groups; no-op checksum matches",
 		len(raw), parsed.SlotData.VersionMaybe, len(groups))
+	format := readSaveSlotFormat(parsed)
+	if format.Serialization != nil && format.Feature != nil {
+		t.Logf("typed slot serialization=%d, feature version=%d", *format.Serialization, *format.Feature)
+	}
 	if len(uintUnitsByType(parsed.SlotData, SummonSlotIDType)) > 0 {
 		inventory, err := view.InspectSummonInventory()
 		if err != nil {

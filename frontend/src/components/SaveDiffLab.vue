@@ -581,7 +581,11 @@ onBeforeUnmount(() => { void CloseSaveDiff().catch(() => {}) })
       </div>
       <p class="export-boundary">{{ tx('脱敏导出只包含分组、语义名、ID、Hash 与摘要；导出文件仍不含源路径、文件名或原始字段值。', 'Sanitized exports contain groups, semantic names, IDs, hashes, and previews only; source paths, file names, and raw field values remain excluded.') }}</p>
 
-      <div class="diff-count"><span>{{ tx(`当前筛选 ${totalFiltered} 条`, `${totalFiltered} records in current filter`) }}</span><small>{{ tx(`SlotData 版本 ${summary.leftVersion} → ${summary.rightVersion}`, `SlotData version ${summary.leftVersion} → ${summary.rightVersion}`) }}</small></div>
+      <div class="diff-count">
+        <span>{{ tx(`当前筛选 ${totalFiltered} 条`, `${totalFiltered} records in current filter`) }}</span>
+        <small>{{ tx('存档格式', 'Save format') }} {{ summary.leftFormat?.serialization ?? '—' }} → {{ summary.rightFormat?.serialization ?? '—' }}
+          · {{ tx('功能版本', 'Feature version') }} {{ summary.leftFormat?.feature ?? '—' }} → {{ summary.rightFormat?.feature ?? '—' }}</small>
+      </div>
 
       <section class="diff-list" aria-live="polite">
         <article v-for="entry in items" :key="entry.key" class="diff-row ui-card is-flat" :class="[`is-${entry.status}`, { 'is-staged': stagedByKey.has(entry.key) }]">

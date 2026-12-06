@@ -37,17 +37,19 @@ func saveDiffWrap(zh, en string, err error) error {
 }
 
 type SaveDiffSummary struct {
-	LeftName     string `json:"leftName"`
-	RightName    string `json:"rightName"`
-	LeftVersion  uint32 `json:"leftVersion"`
-	RightVersion uint32 `json:"rightVersion"`
-	LeftRecords  int    `json:"leftRecords"`
-	RightRecords int    `json:"rightRecords"`
-	Added        int    `json:"added"`
-	Removed      int    `json:"removed"`
-	Changed      int    `json:"changed"`
-	Unchanged    int    `json:"unchanged"`
-	Different    int    `json:"different"`
+	LeftName     string         `json:"leftName"`
+	RightName    string         `json:"rightName"`
+	LeftVersion  uint32         `json:"leftVersion"`
+	RightVersion uint32         `json:"rightVersion"`
+	LeftFormat   SaveSlotFormat `json:"leftFormat"`
+	RightFormat  SaveSlotFormat `json:"rightFormat"`
+	LeftRecords  int            `json:"leftRecords"`
+	RightRecords int            `json:"rightRecords"`
+	Added        int            `json:"added"`
+	Removed      int            `json:"removed"`
+	Changed      int            `json:"changed"`
+	Unchanged    int            `json:"unchanged"`
+	Different    int            `json:"different"`
 }
 
 type SaveDiffEntry struct {
@@ -134,14 +136,16 @@ type saveDiffExport struct {
 }
 
 type saveDiffExportStats struct {
-	LeftVersion  uint32 `json:"leftVersion"`
-	RightVersion uint32 `json:"rightVersion"`
-	LeftRecords  int    `json:"leftRecords"`
-	RightRecords int    `json:"rightRecords"`
-	Added        int    `json:"added"`
-	Removed      int    `json:"removed"`
-	Changed      int    `json:"changed"`
-	Different    int    `json:"different"`
+	LeftVersion  uint32         `json:"leftVersion"`
+	RightVersion uint32         `json:"rightVersion"`
+	LeftFormat   SaveSlotFormat `json:"leftFormat"`
+	RightFormat  SaveSlotFormat `json:"rightFormat"`
+	LeftRecords  int            `json:"leftRecords"`
+	RightRecords int            `json:"rightRecords"`
+	Added        int            `json:"added"`
+	Removed      int            `json:"removed"`
+	Changed      int            `json:"changed"`
+	Different    int            `json:"different"`
 }
 
 type saveDiffExportRow struct {
@@ -306,6 +310,15 @@ func (a *App) CloseSaveDiff() {
 	a.saveDiffMu.Unlock()
 }
 
+func (summary SaveDiffSummary) exportStats() saveDiffExportStats {
+	return saveDiffExportStats{
+		LeftVersion: summary.LeftVersion, RightVersion: summary.RightVersion,
+		LeftFormat: summary.LeftFormat, RightFormat: summary.RightFormat,
+		LeftRecords: summary.LeftRecords, RightRecords: summary.RightRecords,
+		Added: summary.Added, Removed: summary.Removed, Changed: summary.Changed, Different: summary.Different,
+	}
+}
+
 func (a *App) ExportSaveDiffJSON() (string, error) {
 	a.saveDiffMu.Lock()
 	if a.saveDiffSession == nil {
@@ -318,12 +331,8 @@ func (a *App) ExportSaveDiffJSON() (string, error) {
 	payload := saveDiffExport{
 		SchemaVersion: 1,
 		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
-		Summary: saveDiffExportStats{
-			LeftVersion: summary.LeftVersion, RightVersion: summary.RightVersion,
-			LeftRecords: summary.LeftRecords, RightRecords: summary.RightRecords,
-			Added: summary.Added, Removed: summary.Removed, Changed: summary.Changed, Different: summary.Different,
-		},
-		Changes: rows,
+		Summary:       summary.exportStats(),
+		Changes:       rows,
 	}
 	data, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
@@ -515,6 +524,7 @@ func buildSaveDiffSession(leftName, rightName string, left, right *SaveGameFile)
 	summary := SaveDiffSummary{
 		LeftName: leftName, RightName: rightName,
 		LeftVersion: saveSlotVersion(left), RightVersion: saveSlotVersion(right),
+		LeftFormat: readSaveSlotFormat(left), RightFormat: readSaveSlotFormat(right),
 		LeftRecords: len(leftRecords), RightRecords: len(rightRecords),
 	}
 	type recordMatchKey struct {
@@ -614,6 +624,14 @@ func makeSaveDiffEntry(groupKey string, left, right *saveDiffRecord, status stri
 		base = left
 	}
 	semantic := saveDiffSemanticFor(base.idType)
+	isFormatField := base.section == "slotData" && base.valueType == "uint16" && base.unitID == 0 && (base.idType == 1001 || base.idType == 1002)
+	if isFormatField {
+		zh, en := "槽位序列化版本", "Slot serialization version"
+		if base.idType == 1002 {
+			zh, en = "存档功能版本", "Save feature version"
+		}
+		semantic = knownSaveDiffSemantic("system", zh, en, "由游戏记录的存档格式信息；复制这个数值不会转换存档内容。", "Save-format metadata recorded by the game. Copying this number does not convert the save.")
+	}
 	entry := SaveDiffEntry{
 		Key:     fmt.Sprintf("%s/l%d-r%d/%s", groupKey, saveDiffOccurrence(left), saveDiffOccurrence(right), status),
 		Section: base.section, ValueType: base.valueType, IDType: base.idType, UnitID: base.unitID,
@@ -645,6 +663,10 @@ func makeSaveDiffEntry(groupKey string, left, right *saveDiffRecord, status stri
 		entry.CopyBlockReasonZh = "校验种子由存档自身维护，不能从另一份存档复制"
 		entry.CopyBlockReasonEn = "The save owns its checksum seed; it cannot be copied from another save"
 	}
+	if isFormatField {
+		entry.CopyBlockReasonZh = "这是存档格式信息，只读对比；复制版本号不会转换存档。"
+		entry.CopyBlockReasonEn = "Read-only format metadata. Copying a version number does not convert a save."
+	}
 	entry.CopyBlockReason = saveDiffText(entry.CopyBlockReasonZh, entry.CopyBlockReasonEn)
 	return entry
 }
@@ -656,11 +678,39 @@ func saveDiffOccurrence(record *saveDiffRecord) int {
 	return record.occurrence
 }
 
+// leftVersion/rightVersion are the historical container fields in the export
+// contract. They are not the slot serialization or feature version.
 func saveSlotVersion(save *SaveGameFile) uint32 {
 	if save != nil && save.SlotData != nil {
 		return save.SlotData.VersionMaybe
 	}
 	return 0
+}
+
+type SaveSlotFormat struct {
+	Serialization *uint16 `json:"serialization"`
+	Feature       *uint16 `json:"feature"`
+}
+
+func readSaveSlotFormat(save *SaveGameFile) SaveSlotFormat {
+	if save == nil || save.SlotData == nil {
+		return SaveSlotFormat{}
+	}
+	scalar := func(id uint32) *uint16 {
+		var value *uint16
+		for _, u := range save.SlotData.UShortTable {
+			if u.IDType != id || u.UnitID != 0 {
+				continue
+			}
+			if value != nil || len(u.ValueData) != 1 {
+				return nil
+			}
+			n := u.ValueData[0]
+			value = &n
+		}
+		return value
+	}
+	return SaveSlotFormat{Serialization: scalar(1001), Feature: scalar(1002)}
 }
 
 func flattenSaveRecords(save *SaveGameFile) []saveDiffRecord {
