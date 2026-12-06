@@ -1720,6 +1720,14 @@ func (a *App) cpAddress() (uintptr, error) {
 // Only a value read after address validation can be treated as a missing
 // individual field. Address/capture failures must keep their fail-closed path.
 var errCurrencyValueUnavailable = errors.New("currency value unavailable")
+var errCurrencyRootNotReady = errors.New("实时资源尚未加载；请打开游戏内主菜单后刷新")
+
+func validateCurrencyBalance(name string, value int32) error {
+	if value < 0 {
+		return fmt.Errorf("%s读到异常负值，请刷新后再试: %w", name, errCurrencyValueUnavailable)
+	}
+	return nil
+}
 
 func (a *App) readCurrency(def currencyDef) (CurrencyInfo, error) {
 	addr, err := a.currencyAddress(def)
@@ -1776,10 +1784,25 @@ func (a *App) currencyGetAllLocked() ([]CurrencyInfo, error) {
 func readAvailableCurrencies(read func(currencyDef) (CurrencyInfo, error)) ([]CurrencyInfo, error) {
 	result := make([]CurrencyInfo, 0, len(currencyDefs))
 	var failures []error
+	ordinaryPending := false
 	for _, def := range currencyDefs {
+		if ordinaryPending && !def.AOB {
+			continue
+		}
 		info, err := read(def)
+		if err == nil {
+			err = validateCurrencyBalance(def.Name, info.Value)
+		}
 		if err != nil {
-			if !def.AOB && !errors.Is(err, errCurrencyValueUnavailable) {
+			if !def.AOB && errors.Is(err, errCurrencyRootNotReady) {
+				// All ordinary values share one root. A null root before
+				// any successful ordinary read says nothing about CP. If it
+				// disappears mid-read, do not return a mixed snapshot.
+				if len(result) != 0 {
+					return nil, err
+				}
+				ordinaryPending = true
+			} else if !def.AOB && !errors.Is(err, errCurrencyValueUnavailable) {
 				return nil, err
 			}
 			failures = append(failures, err)
@@ -1838,6 +1861,9 @@ func (a *App) currencySetOneLocked(id string, value int) (CurrencyInfo, error) {
 	var originalValue int32
 	if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&originalValue), unsafe.Sizeof(originalValue)); err != nil {
 		return CurrencyInfo{}, fmt.Errorf("读取%s写入前原值失败: %w", def.Name, err)
+	}
+	if err := validateCurrencyBalance(def.Name, originalValue); err != nil {
+		return CurrencyInfo{}, err
 	}
 	if err := snapshotBeforeLiveSaveChange(def.Name + "写入前自动备份"); err != nil {
 		return CurrencyInfo{}, fmt.Errorf("自动备份失败，已取消写入: %w", err)

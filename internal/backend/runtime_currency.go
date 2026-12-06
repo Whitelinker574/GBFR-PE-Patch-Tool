@@ -46,7 +46,7 @@ func (a *App) currencyRoot() (uintptr, error) {
 		return 0, fmt.Errorf("读取实时资源指针失败: %w", err)
 	}
 	if root == 0 {
-		return 0, fmt.Errorf("实时资源定位已启用；请在游戏内打开主菜单或让金币/MSP发生一次刷新，然后点击“刷新货币”")
+		return 0, errCurrencyRootNotReady
 	}
 	if err := a.validateCurrencyRoot(root); err != nil {
 		return 0, err

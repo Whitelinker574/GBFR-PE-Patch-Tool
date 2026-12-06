@@ -43,6 +43,18 @@ test('an old owner cannot update currency rows, errors or pending state after re
   }
 })
 
+test('a partial refresh removes stale inputs and does not publish a missing balance as zero', () => {
+  const fn = source.match(/function applyCurrencyValues\(items\) \{[\s\S]*?\n\}/)[0]
+  const sandbox = { currencies: { value: [] }, currencyInputs: { rupies: '300', msp: '4' } }
+  const apply = runInNewContext(`${fn}\n;applyCurrencyValues`, sandbox)
+  apply([{ id: 'cp_extreme_void', value: 0 }, { id: 'rupies' }, { id: 'msp', value: -1 }])
+  assert.equal(sandbox.currencies.value.length, 1)
+  assert.equal(sandbox.currencies.value[0].id, 'cp_extreme_void')
+  assert.deepEqual(sandbox.currencyInputs, { cp_extreme_void: '0' })
+  apply([])
+  assert.deepEqual(sandbox.currencyInputs, {})
+})
+
 test('a completed old currency write cannot clear a new connection’s pending refresh', async () => {
   let finishOldWrite
   let finishNewRead

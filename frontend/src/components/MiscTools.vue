@@ -297,7 +297,10 @@ function currencyNaturalMax(item) {
 }
 
 function applyCurrencyValues(items) {
-  currencies.value = Array.isArray(items) ? items : []
+  Object.keys(currencyInputs).forEach(key => delete currencyInputs[key])
+  currencies.value = Array.isArray(items) ? items.filter(item =>
+    typeof item?.id === 'string' && item.id.length > 0 &&
+    Number.isInteger(item.value) && item.value >= 0 && item.value <= 2147483647) : []
   currencies.value.forEach((item) => {
     currencyInputs[item.id] = String(item.value)
   })
