@@ -692,18 +692,23 @@ func loadoutWriteFromEntry(lo LoadoutEntry, summonSlotIDs []uint32) LoadoutWrite
 	}
 }
 
-func firstIoLoadout(t *testing.T, path string) LoadoutEntry {
+func firstWritableIoLoadout(t *testing.T, path string) LoadoutEntry {
 	t.Helper()
 	groups, err := (&App{}).LoadoutList(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, group := range groups {
-		if group.CharaHash == testIoHash && len(group.Loadouts) > 0 {
-			return group.Loadouts[0]
+		if group.CharaHash != testIoHash {
+			continue
+		}
+		for _, loadout := range group.Loadouts {
+			if !loadout.IsParty && loadout.UnitID >= loadoutBase && loadout.UnitID < partyLoadoutBase {
+				return loadout
+			}
 		}
 	}
-	t.Fatal("真实样本找不到伊欧配装")
+	t.Fatal("真实样本找不到伊欧的可写预设（不使用队伍临时配装）")
 	return LoadoutEntry{}
 }
 
@@ -734,7 +739,7 @@ func summonInstanceSnapshot(t *testing.T, save *SaveData) map[uint32][]uint32 {
 func TestLoadoutApplyWritesSummonsAtomicallyAndDoesNotMutateInstances(t *testing.T) {
 	input := copyStatsSave(t)
 	output := filepath.Join(t.TempDir(), "written.dat")
-	lo := firstIoLoadout(t, input)
+	lo := firstWritableIoLoadout(t, input)
 	wantSlots := []uint32{95, 52, 43, 35}
 	write := loadoutWriteFromEntry(lo, wantSlots)
 	beforeSave, err := LoadSave(input)

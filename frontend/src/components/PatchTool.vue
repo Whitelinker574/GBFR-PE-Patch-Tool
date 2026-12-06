@@ -603,7 +603,7 @@ const compatibilityCopy = computed(() => language.value === 'zh' ? {
 })
 
 const compatibilityRows = computed(() => language.value === 'zh' ? [
-  { scope: '游戏 2.1.1 更新', status: '离线掉落表已适配', tone: 'flow', detail: '用 Steam 2.1.1 原表部署召唤石（含新版新增种类）、普通物品，以及因子与祝福石炼成。副本通过部署和恢复；尚未验证新版存档写入或游戏内产出，不连接 2.1.1 进程。' },
+  { scope: '游戏 2.1.1 更新', status: '离线表与既有存档字段已核对', tone: 'flow', detail: '掉落和炼成规则使用 2.1.1 原表，副本通过部署和恢复。配装、已有召唤石、角色强化及命运篇章字段等已在 2.1.1 实档副本通过写入与回读；尚未验证新增召唤石实例或游戏内效果，不连接 2.1.1 进程。' },
   { scope: '游戏 2.0.6 静态数据', status: '已核对', tone: 'ok', detail: '重新解包 2,120 份 system/table：仅 item_junk_appear_rate 的五条鉴定等级改变；角色、因子、祝福、召唤石、武器和图标表保持不变' },
   { scope: '静态与离线流程', status: '数据已核对', tone: 'ok', detail: 'MSP 自然上限保持 9,999,999；配装、短码、二维码、分享图与 Logs 数据无需重建' },
   { scope: '游戏 2.0.6 实时功能', status: '已迁移 · 实验边界', tone: 'flow', detail: '共享连接入口识别 2.0.2–2.0.6；83 个目录站点和 36 条内置 DLL AOB 在本机 2.0.6 EXE 中逐项唯一核对' },
@@ -620,7 +620,7 @@ const compatibilityRows = computed(() => language.value === 'zh' ? [
   { scope: '当前维护增量', status: '2 / 2 已验证', tone: 'ok', detail: '称号搜索支持拼音；连续挑战使用唯一特征码、三字节补丁与写后回读' },
   { scope: '游戏原文件验证', status: '2.0.6 检查通过', tone: 'flow', detail: '已核对本机 2.0.6 的签名、地址与原指令；此次未执行任务内实机测试，镜头、音频和跨场景表现继续通过游玩反馈跟进' },
 ] : [
-  { scope: 'Game 2.1.1 update', status: 'Offline drop tables supported', tone: 'flow', detail: 'Original Steam 2.1.1 tables support summon drops (including the new summon types), regular items, and sigil and wrightstone Transmarvel. Deployment and restoration passed on copies. New save edits and in-game results are not verified; the tool does not attach to the 2.1.1 process.' },
+  { scope: 'Game 2.1.1 update', status: 'Offline tables and existing save fields verified', tone: 'flow', detail: 'Drop and Transmarvel deployment passed on copies using original 2.1.1 tables. Loadouts, existing summons, character enhancements, and Fate fields passed write and readback on a game-written 2.1.1 copy. New summon instances and in-game effects are not verified; the tool does not attach to the 2.1.1 process.' },
   { scope: 'Game 2.0.6 static data', status: 'Verified', tone: 'ok', detail: 'A fresh extraction of 2,120 system/table files found only five appraisal-level changes in item_junk_appear_rate. Character, sigil, wrightstone, summon, weapon, and icon tables are unchanged' },
   { scope: 'Static and offline flows', status: 'Data verified', tone: 'ok', detail: 'The natural MSP cap remains 9,999,999; loadouts, short codes, QR, share images, and Logs need no catalog rebuild' },
   { scope: 'Game 2.0.6 live features', status: 'Migrated · experimental boundary', tone: 'flow', detail: 'The shared attach boundary recognizes 2.0.2–2.0.6. All 83 catalog sites and 36 integrated-DLL AOBs were individually checked against the local 2.0.6 executable' },

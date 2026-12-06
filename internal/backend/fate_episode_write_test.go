@@ -75,7 +75,10 @@ type fateEpisodeWritableFixture struct {
 
 func prepareFateEpisodeWritableFixture(t *testing.T) fateEpisodeWritableFixture {
 	t.Helper()
-	source := filepath.Join(defaultSaveGamesDir(), "SaveData3.dat")
+	source := strings.TrimSpace(os.Getenv("GBFR_ROLE_SAVE_211_QA"))
+	if source == "" {
+		source = filepath.Join(defaultSaveGamesDir(), "SaveData3.dat")
+	}
 	sourceData, err := os.ReadFile(source)
 	if err != nil {
 		t.Skipf("real SaveData3 fixture is unavailable: %v", err)

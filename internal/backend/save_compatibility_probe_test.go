@@ -70,6 +70,22 @@ func TestGBFRSaveCompatibilityProbe(t *testing.T) {
 			t.Fatalf("read-only summon structure probe failed: %v", err)
 		}
 		t.Logf("read-only summons: %d/%d occupied; system unlocked=%t", inventory.Occupied, inventory.Capacity, inventory.Unlocked)
+		newOwned := 0
+		for _, record := range inventory.Records {
+			if summon211SavePreviewOnly(record.State.TypeHash, record.State.SubParamHash) {
+				newOwned++
+			}
+		}
+		registeredNew := make(map[uint32]bool)
+		for _, entry := range view.findAllUnitsByType(SummonCatalogIDType) {
+			if entry.ValueCnt == 1 {
+				if _, ok := summon211TypeLabel(entry.Uint32()); ok {
+					registeredNew[entry.Uint32()] = true
+				}
+			}
+		}
+		t.Logf("2.1.1 summon identities: %d catalog entries, %d owned records (catalog presence alone does not validate record encoding)",
+			len(registeredNew), newOwned)
 	}
 	t.Log("This check does not prove the originating game build, save writing, or live compatibility.")
 }

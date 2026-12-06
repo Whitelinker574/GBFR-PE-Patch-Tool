@@ -239,18 +239,29 @@ func TestLoadoutShareRoundTripWithActualSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("重新读取 v10 JSON 后导入解析失败: %v", err)
 	}
-	if len(decodedDraft.Warnings) == 0 ||
-		!strings.Contains(strings.Join(decodedDraft.Warnings, "；"), "不会生效") ||
-		!strings.Contains(strings.Join(decodedDraft.Warnings, "；"), "已自动清空") {
-		t.Fatalf("旧版非法副词条没有返回易懂的非阻断说明: %v", decodedDraft.Warnings)
-	}
-	first := decodedDraft.ConstructedSigils[0]
-	if first.Item.SecondaryTraitID != "" || first.Item.SecondaryTraitName != "" ||
-		first.Item.SecondaryLevel != 0 || first.ExactSecondaryTraitHash != "" {
-		t.Fatalf("旧版非法副词条没有从导入草稿中完整清空: %+v", first)
-	}
 	if len(decodedDraft.ConstructedSigils) != 12 || len(decodedDraft.MasteryHashes) != 50 {
 		t.Fatalf("重新读取 v10 JSON 后导入草稿不完整: factors=%d mastery=%d", len(decodedDraft.ConstructedSigils), len(decodedDraft.MasteryHashes))
+	}
+
+	// A real preset need not contain an invalid secondary. Exercise the
+	// recovery with an intentionally malformed *draft*, keeping the actual
+	// saved loadout round-trip independent of player equipment choices.
+	bad := encodedShare.Sigils[0]
+	bad.SecondaryTraitHash = bad.PrimaryTraitHash
+	bad.SecondaryTraitLevel = 0
+	catalog, err := LoadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repaired, warning, err := loadoutShareConstructedSigilForImport(catalog, bad, 0)
+	effectText := runtimePatchMonitorText("不会生效", "will not take effect")
+	clearedText := runtimePatchMonitorText("已自动清空", "cleared it automatically")
+	if err != nil || !strings.Contains(warning, effectText) || !strings.Contains(warning, clearedText) {
+		t.Fatalf("明确非法的副词条未返回非阻断说明: %s / %v", warning, err)
+	}
+	if repaired.Item.SecondaryTraitID != "" || repaired.Item.SecondaryTraitName != "" ||
+		repaired.Item.SecondaryLevel != 0 || repaired.ExactSecondaryTraitHash != "" {
+		t.Fatalf("非法副词条没有从导入草稿中完整清空: %+v", repaired)
 	}
 	if len(share.Sigils) != 12 || len(share.Skills) != 4 || len(share.MasteryHashes) != 50 {
 		t.Fatalf("导出丢字段: 因子%d 技能%d 专精%d", len(share.Sigils), len(share.Skills), len(share.MasteryHashes))

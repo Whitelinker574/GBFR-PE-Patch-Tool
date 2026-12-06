@@ -31,7 +31,7 @@ type inlineResourceFixture struct {
 
 func setupInlineResourceFixture(t *testing.T, path string) inlineResourceFixture {
 	t.Helper()
-	loadout := firstIoLoadout(t, path)
+	loadout := firstWritableIoLoadout(t, path)
 	if loadout.WeaponSlotID == 0 {
 		t.Skip("real loadout fixture has no selected weapon")
 	}

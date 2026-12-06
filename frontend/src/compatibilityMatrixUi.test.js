@@ -4,9 +4,9 @@ import test from 'node:test'
 
 const source = readFileSync(new URL('./components/PatchTool.vue', import.meta.url), 'utf8')
 
-test('2.1.1 distinguishes partial offline file support from unverified live and save features', () => {
+test('2.1.1 distinguishes verified existing save fields from new instances and unverified live features', () => {
   assert.match(source, /游戏 2\.1\.1[\s\S]*?尚未验证[\s\S]*?不连接/)
-  assert.match(source, /Game 2\.1\.1[\s\S]*?Offline drop tables supported[\s\S]*?not verified[\s\S]*?does not attach/)
+  assert.match(source, /Game 2\.1\.1[\s\S]*?Offline tables and existing save fields verified[\s\S]*?New summon instances and in-game effects are not verified[\s\S]*?does not attach/)
   assert.match(source, /GAME 2\.0\.6/)
   assert.doesNotMatch(source, /class="build-chip">GAME 2\.1\.1/)
 })
