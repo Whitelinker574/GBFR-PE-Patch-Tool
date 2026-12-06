@@ -269,6 +269,11 @@ onBeforeUnmount(() => {
         <div><dt>{{ tx('最近记录', 'Latest Capture') }}</dt><dd class="is-time">{{ timeText(detectorStatus.lastCaptureAt) }}</dd></div>
       </dl>
 
+      <p v-if="isRunning && detectorStatus.readOnlyBuild === '2.1.1'" class="ui-hint">
+        {{ tx(`已连接 2.1.1 游戏（只读）。稳定读取 ${detectorStatus.verifiedActors || 0} 份角色配装；只归档符合队伍槽位与在线标记的队友，本机不计入。`,
+          `Connected to game 2.1.1 (read-only). Stable actor loadouts: ${detectorStatus.verifiedActors || 0}. Only eligible online party slots are archived, not your own.`) }}
+      </p>
+
       <div v-if="isRunning && detectorStatus.lastError && detectorStatus.state !== 'waiting_game'" class="detector-observation ui-notice is-info">
         <strong>{{ tx('等待稳定场景', 'Waiting for a Stable Scene') }}</strong><span>{{ detectorStatus.lastError }}</span>
       </div>

@@ -2,7 +2,9 @@ package backend
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -11,6 +13,8 @@ import (
 // readonlyGameProcessAccess is deliberately exact. Formula sampling must never
 // inherit the broader access mask used by runtime editing pages.
 const readonlyGameProcessAccess = uint32(windows.PROCESS_QUERY_INFORMATION | windows.PROCESS_VM_READ)
+
+var errLegacyReadOnlyPanelLayoutMissing = errors.New("当前游戏未匹配任何已知的角色面板运行时布局")
 
 type readOnlyProcessBackend interface {
 	FindProcess(name string) (uint32, error)
@@ -38,6 +42,10 @@ type readOnlyGameProcess struct {
 }
 
 func openReadOnlyGameProcessForLayouts(backend readOnlyProcessBackend, name string, layouts []runtimeCharacterPanelRuntimeLayout) (*readOnlyGameProcess, error) {
+	return openReadOnlyLayoutProcess(backend, name, layouts, false)
+}
+
+func openReadOnlyLayoutProcess(backend readOnlyProcessBackend, name string, layouts []runtimeCharacterPanelRuntimeLayout, partyDetector bool) (*readOnlyGameProcess, error) {
 	if backend == nil {
 		return nil, fmt.Errorf("read-only process backend is nil")
 	}
@@ -61,8 +69,20 @@ func openReadOnlyGameProcessForLayouts(backend readOnlyProcessBackend, name stri
 			_ = handle.Close()
 		}
 	}()
-	if err := handle.VerifyExecutable("实时只读采集"); err != nil {
-		return nil, err
+	isParty211 := false
+	if partyDetector {
+		if image, ok := handle.(interface{ ExecutableDigest() (string, error) }); ok {
+			digest, err := image.ExecutableDigest()
+			if err != nil {
+				return nil, err
+			}
+			isParty211 = strings.EqualFold(digest, naturalDropGame211ExecutableSHA)
+		}
+	}
+	if !isParty211 {
+		if err := handle.VerifyExecutable("实时只读采集"); err != nil {
+			return nil, err
+		}
 	}
 	moduleBase, err := handle.ModuleBase()
 	if err != nil || moduleBase == 0 {
@@ -75,6 +95,17 @@ func openReadOnlyGameProcessForLayouts(backend readOnlyProcessBackend, name stri
 	if !handle.Alive() {
 		return nil, fmt.Errorf("game process exited during read-only attach")
 	}
+	if isParty211 {
+		if err := verifyReadOnlyGameProcessGuards(handle, moduleBase, partyDetector211Guards); err != nil {
+			return nil, err
+		}
+		if _, err := verifyRuntimePatchPartyPointerSignatureForLayout(handle, moduleBase, partyDetector211Layout()); err != nil {
+			return nil, err
+		}
+		closeOnFailure = false
+		return &readOnlyGameProcess{handle: handle, pid: pid, created: created, moduleBase: moduleBase,
+			version: naturalDropGame211Version, guards: cloneRuntimePanelGuards(partyDetector211Guards)}, nil
+	}
 	var selected *runtimeCharacterPanelRuntimeLayout
 	for index := range layouts {
 		if len(layouts[index].Guards) == 0 || layouts[index].ManagerRVA == 0 {
@@ -86,7 +117,7 @@ func openReadOnlyGameProcessForLayouts(backend readOnlyProcessBackend, name stri
 		}
 	}
 	if selected == nil {
-		return nil, fmt.Errorf("当前游戏未匹配任何已知的角色面板运行时布局")
+		return nil, errLegacyReadOnlyPanelLayoutMissing
 	}
 	closeOnFailure = false
 	return &readOnlyGameProcess{
@@ -227,6 +258,10 @@ func (windowsReadOnlyProcessBackend) OpenProcess(access uint32, pid uint32) (rea
 
 type windowsReadOnlyProcessHandle struct {
 	handle windows.Handle
+}
+
+func (handle *windowsReadOnlyProcessHandle) ExecutableDigest() (string, error) {
+	return runtimeExecutableDigestForHandle(handle.handle)
 }
 
 func (handle *windowsReadOnlyProcessHandle) ReadAt(address uintptr, destination []byte) error {

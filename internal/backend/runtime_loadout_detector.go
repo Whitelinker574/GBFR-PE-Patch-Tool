@@ -48,6 +48,8 @@ type RuntimeLoadoutDetectorStatus struct {
 	LastPollAt      int64  `json:"lastPollAt"`
 	LastCaptureAt   int64  `json:"lastCaptureAt"`
 	CurrentTeamSize int    `json:"currentTeamSize"`
+	ReadOnlyBuild   string `json:"readOnlyBuild,omitempty"`
+	VerifiedActors  int    `json:"verifiedActors"`
 	SessionCaptured int    `json:"sessionCaptured"`
 	HistoryCount    int    `json:"historyCount"`
 	LastError       string `json:"lastError,omitempty"`
@@ -83,6 +85,7 @@ type runtimeLoadoutDetectorSession struct {
 	activeRecordID      string
 	absentPolls         int
 	currentTeamSize     int
+	verifiedActors      int
 	sessionCaptured     int
 	nextSequence        int
 	networkSequence     uint64
@@ -378,12 +381,16 @@ func (session *runtimeLoadoutDetectorSession) close(clearActiveFingerprint bool)
 func (session *runtimeLoadoutDetectorSession) status() RuntimeLoadoutDetectorStatus {
 	session.mu.Lock()
 	defer session.mu.Unlock()
+	var build string
+	if session.process != nil {
+		build = session.process.version
+	}
 	return RuntimeLoadoutDetectorStatus{
 		Enabled: true, State: session.state, StartedAt: session.startedAt.UnixMilli(),
 		LastPollAt:      runtimeLoadoutDetectorUnixMilli(session.lastPollAt),
 		LastCaptureAt:   runtimeLoadoutDetectorUnixMilli(session.lastCapture),
 		CurrentTeamSize: session.currentTeamSize, SessionCaptured: session.sessionCaptured,
-		HistoryCount: len(session.history), LastError: session.lastError,
+		HistoryCount: len(session.history), LastError: session.lastError, ReadOnlyBuild: build, VerifiedActors: session.verifiedActors,
 	}
 }
 
@@ -394,24 +401,13 @@ func (session *runtimeLoadoutDetectorSession) records() []RuntimeLoadoutDetector
 }
 
 func (session *runtimeLoadoutDetectorSession) tick() {
-	observerErr := session.ensurePartyObserver()
 	session.mu.Lock()
-	defer session.mu.Unlock()
 	session.lastPollAt = time.Now()
-	var networkMembers []RuntimeLoadoutDetectorMember
-	if observerErr == nil {
-		events, nextSequence, err := readRuntimePartyObserverEvents(session.networkSequence)
-		if err != nil {
-			observerErr = err
-		} else {
-			session.networkSequence = nextSequence
-			networkMembers, observerErr = session.observePartyNetworkEvents(events)
-		}
-	}
+	session.verifiedActors = 0
 	var memoryMembers []RuntimeLoadoutDetectorMember
 	var memoryErr error
 	if session.process == nil {
-		process, err := openReadOnlyGameProcessForLayouts(windowsReadOnlyProcessBackend{}, charaProcessName, runtimeCharacterPanelRuntimeLayouts)
+		process, err := openReadOnlyLayoutProcess(windowsReadOnlyProcessBackend{}, charaProcessName, runtimeCharacterPanelRuntimeLayouts, true)
 		if err != nil {
 			memoryErr = err
 		} else {
@@ -426,14 +422,50 @@ func (session *runtimeLoadoutDetectorSession) tick() {
 	if memoryErr != nil && session.process != nil {
 		_ = session.process.Close()
 		session.process = nil
+		session.networkTracker = newRuntimePartyNetworkProfileTracker()
+		session.networkSequence = 0
+	}
+	// An identified legacy game with an unavailable panel can still have
+	// independent observer data. Never take that fallback for a 2.1.1 or
+	// unknown process.
+	legacyObserver := session.process != nil && session.process.version != naturalDropGame211Version || errors.Is(memoryErr, errLegacyReadOnlyPanelLayoutMissing)
+	session.mu.Unlock()
+	var observerErr error
+	if legacyObserver {
+		observerErr = session.ensurePartyObserver()
+	}
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	var networkMembers []RuntimeLoadoutDetectorMember
+	if legacyObserver && observerErr == nil {
+		events, nextSequence, err := readRuntimePartyObserverEvents(session.networkSequence)
+		if err != nil {
+			observerErr = err
+		} else {
+			session.networkSequence = nextSequence
+			networkMembers, observerErr = session.observePartyNetworkEvents(events)
+		}
 	}
 	if session.process != nil {
 		snapshot, err := readStableRuntimePatchPartySnapshots(func() (runtimePatchPartySnapshot, error) {
+			if session.process.version == naturalDropGame211Version {
+				return detector211Snapshot(session.process, session.process.moduleBase)
+			}
 			return readRuntimePatchPartySnapshot(session.process, session.process.moduleBase)
 		})
 		if err != nil {
 			memoryErr = err
+		} else if err := session.process.Validate(); err != nil {
+			memoryErr = err
 		} else {
+			for _, e := range snapshot.Entities {
+				if e.Present && e.Loadout != nil && e.Loadout.Available && e.Loadout.Stable {
+					session.verifiedActors++
+				}
+				if e.Present && e.Loadout != nil && !e.Loadout.Available && memoryErr == nil {
+					memoryErr = fmt.Errorf("%s: %s", e.Role, e.Loadout.UnavailableReason)
+				}
+			}
 			memoryMembers = runtimeLoadoutDetectorMembers(snapshot)
 		}
 	}
@@ -454,7 +486,7 @@ func (session *runtimeLoadoutDetectorSession) tick() {
 		session.lastError = err.Error()
 		return
 	}
-	session.lastError = firstRuntimeLoadoutDetectorError(observerErr, nil)
+	session.lastError = firstRuntimeLoadoutDetectorError(observerErr, memoryErr)
 	session.observeTeam(fingerprint, members)
 }
 

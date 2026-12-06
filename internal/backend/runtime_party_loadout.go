@@ -405,6 +405,10 @@ func readRuntimePatchPartySkillboard(memory runtimePatchPartyMemory, moduleBase,
 			}
 		}
 	}
+	return readPartySkillboardAt(memory, moduleBase, base, ownerCode, characterHash, charaPowerRVA, runtimePatchPartyMasteryUnlockOffset)
+}
+
+func readPartySkillboardAt(memory runtimePatchPartyMemory, moduleBase, base uintptr, ownerCode string, characterHash uint32, charaPowerRVA, unlockOffset uintptr) ([]LoadoutMasteryNode, []byte, error) {
 	managerSlot, ok := checkedRuntimePatchMonitorAddress(moduleBase, charaPowerRVA)
 	if !ok {
 		return nil, nil, fmt.Errorf("CharaPower manager address overflow")
@@ -433,7 +437,7 @@ func readRuntimePatchPartySkillboard(memory runtimePatchPartyMemory, moduleBase,
 	if err := memory.ReadAt(begin, keyBytes); err != nil {
 		return nil, nil, fmt.Errorf("character skillboard key vector: %w", err)
 	}
-	unlockRaw, err := readRuntimePatchPartyBlock(memory, base, runtimePatchPartyMasteryUnlockOffset, runtimePatchPartyMasteryUnlockSize)
+	unlockRaw, err := readRuntimePatchPartyBlock(memory, base, unlockOffset, runtimePatchPartyMasteryUnlockSize)
 	if err != nil {
 		return nil, nil, fmt.Errorf("skillboard unlock array: %w", err)
 	}
